@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const dir = mkdtempSync(join(tmpdir(), 'queue-db-'))
-const KEYS = { tickets: 'number' }
+const KEYS = { tickets: 'number', voice_clips: 'key' }
 let db, log, fail, nextId, server, store, p
 
 const keyOf = t => KEYS[t] || 'id'
@@ -71,7 +71,7 @@ beforeEach(() => {
     categories: [{ id: 'c1', name: 'Visit', color: '#fff', stages: [] }],
     tickets: [{ number: 56, status: 'waiting', category_id: 'c1', created_at: Date.now(), notes: '' }],
     audit_log: Array.from({ length: 5 }, (_, i) => ({ id: i, action: 'old' + i, ts: i })),
-    shifts: [], announcements: [], keep_alive: [], branches: [{ id: 'main', name: 'Main' }], webhooks: [],
+    shifts: [], announcements: [], keep_alive: [], voice_clips: [], branches: [{ id: 'main', name: 'Main' }], webhooks: [],
   }
 })
 const save = s => p.saveStore(s, { force: true })
@@ -216,6 +216,13 @@ test('keep-alive updates its single row, and a missing table is harmless', async
   assert.equal(db.keep_alive.length, 1)
   fail = { 'POST keep_alive': true }
   await p.keepAlive()
+})
+
+test('voice recordings are stored and read back; a missing table is harmless', async () => {
+  const clip = { rate: 24000, pcm: Buffer.from([1, 2, 3, 4]) }
+  await p.voiceLibrary.put('k', clip)
+  assert.deepEqual(await p.voiceLibrary.get('k'), clip)
+  assert.equal(await p.voiceLibrary.get('none'), null)
 })
 
 // Keep last: after being replaced this process never writes again.

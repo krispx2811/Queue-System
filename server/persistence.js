@@ -41,7 +41,7 @@ export function makeDefault() {
     history: {}, // per-day totals kept after tickets are cleared; no patient data
     lastResetDay: '',
     revoked: {}, // signed-out sessions
-    ttsUsage: { month: '', used: 0 }, // characters sent to Google this month
+    ttsUsage: { day: '', used: 0 }, // recordings made today
     outbox: { audit: [], shifts: new Set() }, // waiting to be written
     settings: {
       soundTheme: 'doorbell',
@@ -426,6 +426,21 @@ export async function keepAlive() {
   if (!supabase || replaced) return
   const { error } = await supabase.from('keep_alive').upsert({ id: 1, pinged_at: new Date().toISOString() })
   if (error) console.warn(`Keep-alive failed: ${error.message} (run server/migrations/001-keep-alive.sql once)`)
+}
+
+// Voice recordings, kept so each one is made only once. Works without the table
+// (server/migrations/003-voice-clips.sql), just not across restarts.
+export const voiceLibrary = {
+  async get(key) {
+    if (!supabase) return null
+    const { data, error } = await supabase.from('voice_clips').select('rate,pcm').eq('key', key).maybeSingle()
+    return error || !data ? null : { rate: data.rate, pcm: Buffer.from(data.pcm, 'base64') }
+  },
+  async put(key, { rate, pcm }) {
+    if (!supabase || replaced) return
+    const { error } = await supabase.from('voice_clips').upsert({ key, rate, pcm: pcm.toString('base64') })
+    if (error && !/voice_clips/.test(error.message)) throw new Error(error.message)
+  },
 }
 
 const SAVE_DELAY = 2000

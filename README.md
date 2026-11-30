@@ -38,7 +38,7 @@ Manage walk-in customers with multi-counter support, bilingual voice announcemen
 | News | TV news channel layout |
 
 ### Voice Announcements
-- **Google natural voices** (Chirp 3: HD) — Arabic and English, with a basic free voice as backup
+- **Google natural voices** (Gemini) — Arabic and English, with a basic free voice as backup
 - **4 languages** — English, Arabic, Urdu, French
 - **5 sound themes** — Default, Bell, Chime, Ding, Dual
 - **Voice test panel** — preview any language from settings
@@ -137,7 +137,7 @@ One-click deploy from GitHub:
    - `NODE_ENV` = `production`
    - `KIOSK_REQUIRE_LOGIN` = `true` (recommended: only your kiosk can issue tickets)
    - `TZ` (your time zone, e.g. `Asia/Muscat`)
-   - `GOOGLE_TTS_API_KEY` (optional, for the natural voice)
+   - `GEMINI_API_KEY` (optional, for the natural voice; free from Google AI Studio)
 5. Click **Create Web Service** — done in ~3 minutes
 
 **Prevent spin-down:** Render free tier sleeps after 15 min idle. Set up a free monitor at [uptimerobot.com](https://uptimerobot.com) to ping `https://your-app.onrender.com/api/status` every 5 minutes.
@@ -185,7 +185,7 @@ queue-system/
 | `GET` | `/api/tickets` | operator | All tickets |
 | `GET` | `/api/analytics` | admin | Full analytics data |
 | `GET` | `/api/audit` | admin | Audit log |
-| `POST` | `/api/tts` | screen | Voice audio `{ text, lang }` |
+| `POST` | `/api/tts` | screen | Voice audio `{ texts, lang }` |
 
 Base URL: `http://localhost:3210`
 
@@ -252,6 +252,10 @@ Keep patient wifi on a different internet address from staff if you can.
 
 Run [server/migrations/001-keep-alive.sql](server/migrations/001-keep-alive.sql) once. The server then updates one row every 6 hours. It only works while the server itself is running.
 
+### Voice
+
+Set `GEMINI_API_KEY` (free, from Google AI Studio). Each number and room name is recorded once and reused. Run [server/migrations/003-voice-clips.sql](server/migrations/003-voice-clips.sql) once so recordings survive restarts. On the free tier Google may use the sentences to improve its products; they contain visit type, number and room, never names.
+
 ### Patient privacy
 
 Patient names are sent only to signed-in staff and screens. Use HTTPS so sign-ins and names are encrypted in transit. If staff type names and your TVs are in a public area, choose a display layout that does not show them.
@@ -262,7 +266,7 @@ Patient names are sent only to signed-in staff and screens. Use HTTPS so sign-in
 |-------|-----------|
 | Frontend | React 19, Vite 8, Framer Motion |
 | Backend | Express 5, Socket.IO 4 |
-| Voice | Google Cloud Text-to-Speech, with a basic fallback |
+| Voice | Gemini text-to-speech, with a basic fallback |
 | State | In-memory + JSON file persistence |
 | Routing | React Router 7 |
 | QR Codes | qrcode.react |

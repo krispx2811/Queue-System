@@ -19,7 +19,7 @@ function ctx() {
 // hooks a one-time gesture listener that resumes the context and warms the
 // audio pipeline; call once when Display mounts.
 let primed = false
-export function primeAudio() {
+export function primeAudio(onUnlock) {
   if (primed) return
   const onGesture = () => {
     primed = true
@@ -27,13 +27,7 @@ export function primeAudio() {
       const c = ctx()
       if (c.state === 'suspended') c.resume().catch(() => {})
     } catch {}
-    // Also force an HTMLAudioElement to play a silent buffer so subsequent
-    // <Audio> playback (used by the voice) doesn't get
-    // blocked by the same autoplay policy.
-    try {
-      const a = new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA')
-      a.play().catch(() => {})
-    } catch {}
+    onUnlock?.()
     window.removeEventListener('click', onGesture, true)
     window.removeEventListener('keydown', onGesture, true)
     window.removeEventListener('touchstart', onGesture, true)
@@ -43,22 +37,26 @@ export function primeAudio() {
   window.addEventListener('touchstart', onGesture, true)
 }
 
-// Generate high-quality sounds using Web Audio with convolution reverb for realism
-function createReverb(c, duration = 1.5) {
-  const conv = c.createConvolver()
-  const rate = c.sampleRate
-  const len = rate * duration
-  const buf = c.createBuffer(2, len, rate)
+// A short, quiet echo. Kept well below the bell itself and faded out completely,
+// otherwise it lingers as a hum under the voice that follows.
+const ECHO_LEVEL = 0.1
+const ECHO_SECONDS = 0.35
+function createReverb(c) {
+  const length = Math.round(c.sampleRate * ECHO_SECONDS)
+  const buffer = c.createBuffer(2, length, c.sampleRate)
   for (let ch = 0; ch < 2; ch++) {
-    const data = buf.getChannelData(ch)
-    for (let i = 0; i < len; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5)
-    }
+    const data = buffer.getChannelData(ch)
+    for (let n = 0; n < length; n++) data[n] = (Math.random() * 2 - 1) * Math.pow(1 - n / length, 4)
   }
-  conv.buffer = buf
-  // Connect reverb output to the master so the wet signal is actually audible.
-  conv.connect(masterGain)
-  return conv
+  const echo = c.createConvolver()
+  echo.buffer = buffer
+  const level = c.createGain()
+  level.gain.value = ECHO_LEVEL
+  echo.connect(level)
+  level.connect(masterGain)
+  // Without this every chime would leave its echo connected for good.
+  setTimeout(() => { echo.disconnect(); level.disconnect() }, 6000)
+  return echo
 }
 
 function bell(c, freq, time, dur, vol, reverb) {
@@ -103,14 +101,14 @@ function tone(c, freq, time, dur, type, vol) {
 const themes = {
   // Classic ding-dong — real doorbell with bell partials + reverb
   doorbell: (c) => {
-    const rev = createReverb(c, 1.2)
+    const rev = createReverb(c)
     bell(c, 830, c.currentTime, 0.7, 0.18, rev)
     return bell(c, 622, c.currentTime + 0.4, 0.9, 0.2, rev)
   },
 
   // Hotel lobby — soft 3-note ascending with reverb
   hotel: (c) => {
-    const rev = createReverb(c, 2)
+    const rev = createReverb(c)
     bell(c, 523, c.currentTime, 0.6, 0.1, rev)
     bell(c, 659, c.currentTime + 0.25, 0.6, 0.1, rev)
     return bell(c, 784, c.currentTime + 0.5, 0.8, 0.12, rev)
@@ -118,7 +116,6 @@ const themes = {
 
   // Airport PA — the classic two-tone before announcements
   airport: (c) => {
-    const rev = createReverb(c, 1)
     tone(c, 932, c.currentTime, 0.35, 'sine', 0.2)
     tone(c, 932, c.currentTime, 0.35, 'triangle', 0.06)
     tone(c, 698, c.currentTime + 0.35, 0.5, 'sine', 0.22)
@@ -127,7 +124,7 @@ const themes = {
 
   // Hospital — single gentle ping with long tail
   hospital: (c) => {
-    const rev = createReverb(c, 2.5)
+    const rev = createReverb(c)
     return bell(c, 1047, c.currentTime, 1.5, 0.08, rev)
   },
 
@@ -139,7 +136,7 @@ const themes = {
 
   // Westminster — Big Ben 4-note chime
   westminster: (c) => {
-    const rev = createReverb(c, 2.5)
+    const rev = createReverb(c)
     const notes = [659, 587, 523, 392]
     let last
     notes.forEach((f, i) => {
@@ -150,7 +147,7 @@ const themes = {
 
   // Crystal — glass-like bright bell
   crystal: (c) => {
-    const rev = createReverb(c, 2)
+    const rev = createReverb(c)
     bell(c, 2093, c.currentTime, 0.8, 0.06, rev)
     bell(c, 1568, c.currentTime, 1.2, 0.08, rev)
     return bell(c, 1047, c.currentTime, 1.5, 0.1, rev)
@@ -158,7 +155,7 @@ const themes = {
 
   // Zen — meditation bowl, deep and sustained
   zen: (c) => {
-    const rev = createReverb(c, 3)
+    const rev = createReverb(c)
     bell(c, 220, c.currentTime, 2.5, 0.12, rev)
     bell(c, 330, c.currentTime + 0.01, 2, 0.06, rev)
     return bell(c, 440, c.currentTime + 0.02, 1.5, 0.04, rev)
@@ -195,7 +192,7 @@ const themes = {
 
   // Harp — gentle plucked string
   harp: (c) => {
-    const rev = createReverb(c, 2)
+    const rev = createReverb(c)
     const pluck = (freq, time, vol) => {
       const o = c.createOscillator()
       const g = c.createGain()
@@ -225,7 +222,7 @@ const themes = {
 
   // Orchestra hit — dramatic announcement
   orchestra: (c) => {
-    const rev = createReverb(c, 2)
+    const rev = createReverb(c)
     const freqs = [262, 330, 392, 523]
     let last
     freqs.forEach(f => {
@@ -238,27 +235,36 @@ const themes = {
 
 export const SOUND_THEMES = Object.keys(themes)
 
+const wait = ms => new Promise(r => setTimeout(r, ms))
+
+// Browsers pause sound when a page is idle or hidden, and sometimes for good.
+// Every step here has a time limit, so a chime that cannot play never stops the
+// announcements that follow it.
+async function runningContext() {
+  let c = ctx()
+  if (c.state === 'running') return c
+  await Promise.race([c.resume().catch(() => {}), wait(800)])
+  if (c.state === 'running') return c
+  // Stuck: start over with a fresh one.
+  try { c.close() } catch { /* already closed */ }
+  audioCtx = null
+  c = ctx()
+  await Promise.race([c.resume().catch(() => {}), wait(800)])
+  if (c.state === 'running') return c
+  window.dispatchEvent(new Event('voice-blocked')) // the screen asks for a tap
+  return null
+}
+
 export async function playChime(theme = 'doorbell', volume = 0.8) {
   try {
-    const c = ctx()
-    // Browsers suspend AudioContext after the tab is backgrounded; await so
-    // oscillators don't schedule against a stalled clock and play silently.
-    if (c.state === 'suspended') {
-      try { await c.resume() } catch {}
-    }
-    // Apply volume via master gain. Guard against undefined / NaN — those
-    // would silence everything by writing NaN to the gain param.
-    const v = (typeof volume === 'number' && !isNaN(volume))
-      ? Math.max(0, Math.min(1, volume))
-      : 0.8
+    const c = await runningContext()
+    if (!c) return
+    // Guard against undefined / NaN, which would silence everything.
+    const v = typeof volume === 'number' && !Number.isNaN(volume) ? Math.max(0, Math.min(1, volume)) : 0.8
     masterGain.gain.setValueAtTime(v, c.currentTime)
-    const themeFunc = themes[theme] || themes.doorbell
-    const osc = themeFunc(c)
-    return await new Promise(resolve => {
-      if (osc) osc.onended = resolve
-      else setTimeout(resolve, 2000)
-    })
+    const last = (themes[theme] || themes.doorbell)(c)
+    await Promise.race([new Promise(resolve => { if (last) last.onended = resolve }), wait(4500)])
   } catch {
-    // swallow — never let an audio failure break the announcement queue
+    // a chime is never worth losing the announcement for
   }
 }

@@ -14,8 +14,8 @@ import { validateLicense } from './license.js'
 import { RateLimiter, ipKey } from './limits.js'
 import { Invalid, str, int, opt, arr, obj, oneOf, color, httpUrl, parseSettings } from './validate.js'
 import { isSafeWebhookUrl, fireWebhooks } from './webhooks.js'
-import { speak, voiceUsage, TtsError } from './tts.js'
-import { loadStore, saveStore, claimOwnership, keepAlive } from './persistence.js'
+import { speak, voiceUsage, prepareTicket, prepareRooms, setLibrary, TtsError } from './tts.js'
+import { loadStore, saveStore, claimOwnership, keepAlive, voiceLibrary } from './persistence.js'
 import {
   takeTicket, callNext, recallTicket, skipTicket, completeTicket,
   transferTicket, transferToRoom, addNote, holdTicket, unholdTicket, advanceTicket, deleteCounter,
@@ -33,6 +33,7 @@ try {
 }
 
 trackRevocations(state.revoked)
+setLibrary(voiceLibrary)
 
 // ===== Who is calling =====
 
@@ -108,7 +109,7 @@ function viewFor(role) {
   if (RANK[role] < RANK.screen) return view // a kiosk gets no names or tickets either
 
   Object.assign(view, {
-    settings: { ...state.settings, hasNaturalVoice: !!config.googleTtsKey }, // the key itself is never sent to anyone
+    settings: { ...state.settings, hasNaturalVoice: !!config.geminiKey }, // the key itself is never sent to anyone
     counters: state.counters,
     nextTicketNumber: state.nextTicketNumber,
     announcements: state.announcements,
@@ -170,6 +171,7 @@ function issueTicket(categoryId, ip, session, source) {
   const ticket = takeTicket(state, categoryId)
   addAudit(state, 'ticket:take', source, `#${ticket.number} [${categoryId}]`)
   fireWebhooks(state, 'ticket:take', ticket)
+  prepareTicket(state, ticket)
 
   if (state.settings.smartRouting) {
     const firstStage = state.categories.find(c => c.id === categoryId).stages[0]?.id
@@ -338,12 +340,13 @@ app.get('/api/audit', need('admin'), (_, res) => res.json(state.auditLog.slice(0
 app.post('/api/tts', need('screen'), async (req, res) => {
   if (!limits.tts.take(req.session.sid)) return res.status(429).json({ error: 'rate limited' })
   try {
-    const audio = await speak(state, req.body?.text, req.body?.lang)
-    saveStore(state) // remembers this month's voice use
-    res.set('Content-Type', 'audio/mpeg').send(audio)
+    const audio = await speak(state, req.body?.texts, req.body?.lang)
+    saveStore(state) // remembers today's recordings
+    res.set('Content-Type', 'audio/wav').send(audio)
   } catch (e) {
     if (e instanceof TtsError) return res.status(e.status).json({ error: e.message })
     console.error('TTS error:', e.message)
+    io.to('admin').emit('state:sync', viewFor('admin'))
     res.status(502).json({ error: 'voice service failed' })
   }
 })
@@ -850,6 +853,8 @@ http.listen(config.port, () => {
   })
   keepAlive()
   setInterval(keepAlive, 6 * 3600_000)
+  setTimeout(() => prepareRooms(state), 5000)
+  setInterval(() => prepareRooms(state), 3600_000) // picks up new rooms, or what the daily limit left over
 })
 
 // ===== Graceful shutdown — save before exit =====

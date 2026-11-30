@@ -9,6 +9,7 @@ import { ink } from '../../utils/color'
 import { DISPLAY_LAYOUTS } from '../../utils/layouts'
 import { L } from '../../utils/staffText'
 import { primeAudio } from '../../utils/sounds'
+import { unlockVoice } from '../../hooks/useVoice'
 import './Display.css'
 
 const WMO_ICONS = {
@@ -104,17 +105,20 @@ export default function Display() {
   // first call was silent — clicking primes the audio pipeline so subsequent
   // ticket announcements actually play.
   useEffect(() => {
-    primeAudio()
+    primeAudio(unlockVoice)
     try {
       const probe = new (window.AudioContext || window.webkitAudioContext)()
       if (probe.state === 'suspended') setAudioLocked(true)
       probe.close().catch(() => {})
     } catch {}
-    const unlock = () => setAudioLocked(false)
-    window.addEventListener('click', unlock, { once: true })
-    window.addEventListener('keydown', unlock, { once: true })
-    window.addEventListener('touchstart', unlock, { once: true })
+    const unlock = () => { unlockVoice(); setAudioLocked(false) }
+    const blocked = () => setAudioLocked(true)
+    window.addEventListener('voice-blocked', blocked)
+    window.addEventListener('click', unlock)
+    window.addEventListener('keydown', unlock)
+    window.addEventListener('touchstart', unlock)
     return () => {
+      window.removeEventListener('voice-blocked', blocked)
       window.removeEventListener('click', unlock)
       window.removeEventListener('keydown', unlock)
       window.removeEventListener('touchstart', unlock)

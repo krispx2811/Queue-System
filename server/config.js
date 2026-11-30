@@ -69,8 +69,10 @@ export const config = {
   // rate-limit everybody.
   clientIpHeader: (env.CLIENT_IP_HEADER || (env.RENDER ? 'cf-connecting-ip' : '')).toLowerCase(),
   forceSecureCookie: !!env.RENDER || env.COOKIE_SECURE === 'true',
-  googleTtsKey: env.GOOGLE_TTS_API_KEY || '',
-  ttsMonthlyChars: int('TTS_MONTHLY_CHAR_LIMIT', 900000), // Google's free 1 million, with a margin
+  geminiKey: env.GEMINI_API_KEY || '',
+  geminiModel: /^[\w.-]+$/.test(env.GEMINI_TTS_MODEL || '') ? env.GEMINI_TTS_MODEL : 'gemini-3.8-flash-lite-tts',
+  ttsDailyRequests: int('TTS_DAILY_REQUEST_LIMIT', 1000),
+  ttsPrepareDelay: int('TTS_PREPARE_DELAY_MS', 8000),
   kioskRequiresLogin: env.KIOSK_REQUIRE_LOGIN === 'true',
   licensePublicKey: env.LICENSE_PUBLIC_KEY || '',
   externalUrl: env.RENDER_EXTERNAL_URL || '',

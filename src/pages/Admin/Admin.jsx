@@ -13,6 +13,7 @@ import { DISPLAY_LAYOUTS } from '../../utils/layouts'
 import DraftField from '../../components/DraftField'
 import { PageHead, Empty, NowCard, HelpPanel, useHelp } from '../../components/Guide'
 import { actionName } from '../../utils/actions'
+import { pieces } from '../../utils/announce'
 import './Admin.css'
 
 const VOICES = [
@@ -1250,7 +1251,7 @@ export default function Admin() {
                     ))}
                   </div>
                   {!state.settings.hasNaturalVoice && (
-                    <p className="sg-hint">{L('The natural voice needs GOOGLE_TTS_API_KEY on the server. Until then the basic voice is used.')}</p>
+                    <p className="sg-hint">{L('The natural voice needs GEMINI_API_KEY on the server. Until then the basic voice is used.')}</p>
                   )}
                 </div>
 
@@ -1266,10 +1267,12 @@ export default function Admin() {
                         </button>
                       ))}
                     </div>
+                    {state.voiceUsage?.problem && (
+                      <NowCard tone="warn" title={L('The natural voice is not working')}
+                        text={`${L('The basic voice is being used instead.')} ${state.voiceUsage.problem.message} (${formatTime(state.voiceUsage.problem.at)})`} />
+                    )}
                     {state.voiceUsage && (
-                      <p className="sg-hint">{L('Used this month: {used} of {limit} free characters. The basic voice takes over after that, so there is no charge.', {
-                        used: state.voiceUsage.used.toLocaleString(locale()), limit: state.voiceUsage.limit.toLocaleString(locale()),
-                      })}</p>
+                      <p className="sg-hint">{L('Recorded today: {used}. Every number and room is recorded once and reused, so calling again is free.', { used: state.voiceUsage.used })}</p>
                     )}
                   </div>
                 )}
@@ -1279,7 +1282,7 @@ export default function Admin() {
                   <div className="adm-tts-test">
                     {LANGUAGES.map(lang => (
                       <button key={lang.code} className="adm-tts-btn"
-                        onClick={() => testSpeak(lang.code === 'en' ? 'Now serving New Visit number 42 at Reception 1' : lang.code === 'ar' ? 'زيارة جديدة، رقم ٤٢، تفضل إلى الاستقبال ١' : lang.code === 'ur' ? 'نیا دورہ، نمبر 42 استقبالیہ 1 پر آئیں' : 'Nouvelle visite, numéro 42 à la Réception 1 s\'il vous plaît', lang.code, state.settings)}>
+                        onClick={() => testSpeak(pieces({ action: 'next', lang: lang.code, ticketNumber: 1, counterName: state.counters[0]?.name, category: state.categories[0], voiceTexts: state.settings.voiceTexts }).map(p => p.text), lang.code, state.settings)}>
                         <span className="adm-tts-play">&#9654;</span>
                         <span>{lang.native}</span>
                       </button>

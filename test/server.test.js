@@ -23,7 +23,7 @@ const open = new Set()
 const ENV = {
   NODE_ENV: 'production', PORT: String(PORT), DATA_FILE: join(dir, 'data.json'),
   ADMIN_PASSWORD: PASSWORDS.admin, OPERATOR_PASSWORD: PASSWORDS.operator, SCREEN_PASSWORD: PASSWORDS.screen, KIOSK_PASSWORD: PASSWORDS.kiosk,
-  SESSION_SECRET: 'x'.repeat(40), SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '', GOOGLE_TTS_API_KEY: 'test-key-not-real',
+  SESSION_SECRET: 'x'.repeat(40), SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '', GEMINI_API_KEY: 'test-key-not-real', TTS_DAILY_REQUEST_LIMIT: '0',
   CLIENT_IP_HEADER: 'x-test-ip', RENDER: '', RENDER_EXTERNAL_URL: '', LICENSE_PUBLIC_KEY: '',
 }
 
@@ -94,7 +94,7 @@ describe('anonymous visitors', () => {
 
   test('cannot read protected API routes', async () => {
     for (const p of ['/api/tickets', '/api/audit', '/api/analytics']) assert.equal((await get(p)).status, 401, p)
-    assert.equal((await post('/api/tts', { text: 'hi' })).status, 401)
+    assert.equal((await post('/api/tts', { texts: ['hi'], lang: 'en' })).status, 401)
     assert.equal((await get('/api/ticket/1')).status, 404)
     assert.doesNotMatch(await (await get('/api/status')).text(), /Secret/)
   })
@@ -146,7 +146,7 @@ describe('roles', () => {
     assert.ok((await call(s, 'ticket:take', { categoryId: 'surgery' })).trackCode)
     assert.match((await call(s, 'ticket:call', { counterId: 1 })).error, /Not allowed/)
     const cookie = await login('kiosk')
-    assert.equal((await post('/api/tts', { text: 'hi' }, { cookie })).status, 403)
+    assert.equal((await post('/api/tts', { texts: ['hi'], lang: 'en' }, { cookie })).status, 403)
     assert.equal((await get('/api/tickets', cookie)).status, 403)
   })
 
@@ -338,9 +338,9 @@ describe('outages caused by strangers', () => {
 describe('voice', () => {
   test('long text is refused before it costs anything', async () => {
     const cookie = await login('screen')
-    assert.equal((await post('/api/tts', { text: 'x'.repeat(5000) }, { cookie })).status, 400)
-    assert.equal((await post('/api/tts', { text: { a: 1 }, lang: 'en' }, { cookie })).status, 400)
-    assert.equal((await post('/api/tts', { text: 'hi', lang: 'xx' }, { cookie })).status, 400)
+    assert.equal((await post('/api/tts', { texts: ['x'.repeat(5000)], lang: 'en' }, { cookie })).status, 400)
+    assert.equal((await post('/api/tts', { texts: [{ a: 1 }], lang: 'en' }, { cookie })).status, 400)
+    assert.equal((await post('/api/tts', { texts: ['hi'], lang: 'xx' }, { cookie })).status, 400)
   })
 })
 

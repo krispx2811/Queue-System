@@ -27,5 +27,5 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_KEY
         sync: false
-      - key: GOOGLE_TTS_API_KEY
+      - key: GEMINI_API_KEY
         sync: false
