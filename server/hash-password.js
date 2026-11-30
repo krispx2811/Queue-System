@@ -4,9 +4,9 @@ import { scryptSync, randomBytes } from 'crypto'
 import { createInterface } from 'readline'
 
 const rl = createInterface({ input: process.stdin, output: process.stderr })
-rl.question('Password (at least 10 characters): ', pw => {
+rl.question('Password (at least 6 characters): ', pw => {
   rl.close()
-  if (pw.length < 10) {
+  if (pw.length < 6) {
     console.error('Too short.')
     process.exit(1)
   }

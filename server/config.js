@@ -6,7 +6,7 @@ import { randomBytes } from 'crypto'
 const env = process.env
 if (!env.TZ) delete env.TZ // an empty value would silently mean UTC
 export const IS_PROD = env.NODE_ENV === 'production'
-const MIN_PASSWORD = 10
+const MIN_PASSWORD = 6
 
 const problems = []
 

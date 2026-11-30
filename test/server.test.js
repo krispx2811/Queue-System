@@ -444,6 +444,7 @@ describe('startup', () => {
     assert.equal(await exitOf({ ADMIN_PASSWORD: '1234' }), 1)
     assert.equal(await exitOf({ ADMIN_PASSWORD: '' }), 1)
     assert.equal(await exitOf({ OPERATOR_PASSWORD: 'short' }), 1)
+    assert.equal(await exitOf({ OPERATOR_PASSWORD: 'sixsix' }), 'running') // 6 is enough
     assert.equal(await exitOf({ SESSION_SECRET: 'short' }), 1)
     assert.equal(await exitOf({ ADMIN_PASSWORD_HASH: 'nonsense' }), 1)
     assert.equal(await exitOf({ OPERATOR_PASSWORD: PASSWORDS.admin }), 1)

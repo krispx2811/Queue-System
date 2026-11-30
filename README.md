@@ -132,7 +132,7 @@ One-click deploy from GitHub:
 4. Add environment variables under "Environment":
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_KEY`
-   - `ADMIN_PASSWORD`, `OPERATOR_PASSWORD` and optionally `SCREEN_PASSWORD`, `KIOSK_PASSWORD` (10+ characters, all different)
+   - `ADMIN_PASSWORD`, `OPERATOR_PASSWORD` and optionally `SCREEN_PASSWORD`, `KIOSK_PASSWORD` (6+ characters, all different)
    - `SESSION_SECRET` (32+ random characters)
    - `NODE_ENV` = `production`
    - `KIOSK_REQUIRE_LOGIN` = `true` (recommended: only your kiosk can issue tickets)
