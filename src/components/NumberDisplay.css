@@ -33,7 +33,7 @@
   position: absolute;
   inset: -20px;
   border-radius: 50%;
-  background: var(--blue);
+  background: var(--blue-solid);
   opacity: 0;
   pointer-events: none;
   filter: blur(40px);
@@ -52,13 +52,14 @@
   font-family: var(--font-mono);
   font-weight: 800;
   color: var(--white);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
   line-height: 1;
 }
 
 /* hero = display screen */
 .num-wrap--hero .num-val {
-  font-size: clamp(100px, 22vw, 260px);
+  font-size: clamp(64px, 17vw, 300px);
 }
 .num-wrap--hero .num-ring { inset: -50px; }
 .num-wrap--hero .num-ring:nth-child(2) { inset: -90px; }
@@ -67,7 +68,7 @@
 
 /* large = display counter cards */
 .num-wrap--lg .num-val {
-  font-size: clamp(28px, 5vw, 56px);
+  font-size: clamp(28px, 5vw, 110px);
 }
 .num-wrap--lg .num-ring { inset: -20px; }
 .num-wrap--lg .num-ring:nth-child(2) { inset: -36px; }
@@ -78,7 +79,7 @@
 .dsp-grid--9 .num-val,
 .dsp-grid--10 .num-val, .dsp-grid--11 .num-val, .dsp-grid--12 .num-val,
 .dsp-grid--many .num-val {
-  font-size: clamp(22px, 3vw, 40px) !important;
+  font-size: clamp(18px, 3.4vw, 84px) !important;
 }
 .dsp-grid--7 .num-ring, .dsp-grid--8 .num-ring,
 .dsp-grid--9 .num-ring,

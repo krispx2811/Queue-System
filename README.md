@@ -4,7 +4,7 @@
 
 **A modern, real-time queue management system built for businesses of any size.**
 
-Manage walk-in customers with multi-counter support, bilingual voice announcements, live displays, printed tickets with QR tracking, analytics dashboards, and 23 display layouts.
+Manage walk-in customers with multi-counter support, bilingual voice announcements, live displays, printed tickets with QR tracking, analytics dashboards, and 6 display layouts.
 
 [![Built with React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](https://react.dev)
 [![Socket.IO](https://img.shields.io/badge/Socket.IO-4-010101?logo=socket.io&logoColor=white)](https://socket.io)
@@ -27,35 +27,18 @@ Manage walk-in customers with multi-counter support, bilingual voice announcemen
 - **Smart routing** — auto-assign tickets to the least busy counter
 - **Operator notes** — add notes to any ticket
 
-### Display Screen (23 Layouts)
+### Display Screen (6 Layouts)
 | Layout | Style |
 |--------|-------|
 | Classic | Counter grid with animated numbers |
 | Minimal | Single large centered number |
-| Ticker | Horizontal counter cards |
 | List | Split view: serving + full queue |
 | Spotlight | Hero number + sidebar queue |
-| Dual | Serving left, upcoming right |
 | Board | Airport departure board |
-| Cards | Floating 3D cards with depth |
-| Stadium | Scoreboard matrix grid |
-| Terminal | Retro green DOS console |
 | News | TV news channel layout |
-| Table | Spreadsheet with all details |
-| Orbit | Numbers rotating in a ring |
-| Bubble | Floating circles with drift |
-| Tower | Vertical stack with perspective |
-| Mosaic | Color-coded tile grid |
-| Split | Big top number + strip below |
-| Sidebar | Queue list left, hero right |
-| Zen | Just the number, nothing else |
-| Banner | Horizontal continuous scroll |
-| Hospital | Room/doctor card layout |
-| Bank | LED dot-matrix red display |
-| Restaurant | Order ready / preparing |
 
 ### Voice Announcements
-- **Google Translate TTS** — HD quality, natural-sounding
+- **Google natural voices** (Chirp 3: HD) — Arabic and English, with a basic free voice as backup
 - **4 languages** — English, Arabic, Urdu, French
 - **5 sound themes** — Default, Bell, Chime, Ding, Dual
 - **Voice test panel** — preview any language from settings
@@ -67,7 +50,7 @@ Manage walk-in customers with multi-counter support, bilingual voice announcemen
 - Bilingual interface
 
 ### Ticket Tracking
-- Scan QR code or enter ticket number at `/track`
+- Scan QR code or enter the ticket's tracking code at `/track`
 - Live position updates every 10 seconds
 - Sound alert when your turn is near
 - Status indicators: waiting, serving, served, skipped
@@ -85,8 +68,8 @@ Manage walk-in customers with multi-counter support, bilingual voice announcemen
 - **Auto-refresh** — updates every 30 seconds
 
 ### Admin & Management
-- **Role-based access** — operators see Queue tab only, admins see everything
-- **Admin password protection** — configurable from settings
+- **Role-based access, enforced by the server** — admin, operator and screen sign-ins
+- **Passwords in server environment variables** — never in the code or the browser
 - **Category management** — add, edit, delete, set prefixes and colors
 - **Counter management** — add, rename, delete counters
 - **Audit log** — every action logged with timestamp, actor, details
@@ -125,9 +108,9 @@ cd Queue-System
 # Install
 npm install
 
-# Configure Supabase
+# Configure
 cp .env.example .env
-# Edit .env with your Supabase credentials
+# Edit .env: passwords, SESSION_SECRET and your Supabase credentials
 
 # Run schema once in Supabase SQL Editor (server/schema.sql)
 
@@ -149,7 +132,12 @@ One-click deploy from GitHub:
 4. Add environment variables under "Environment":
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_KEY`
-   - `SUPABASE_ANON_KEY`
+   - `ADMIN_PASSWORD`, `OPERATOR_PASSWORD` and optionally `SCREEN_PASSWORD`, `KIOSK_PASSWORD` (10+ characters, all different)
+   - `SESSION_SECRET` (32+ random characters)
+   - `NODE_ENV` = `production`
+   - `KIOSK_REQUIRE_LOGIN` = `true` (recommended: only your kiosk can issue tickets)
+   - `TZ` (your time zone, e.g. `Asia/Muscat`)
+   - `GOOGLE_TTS_API_KEY` (optional, for the natural voice)
 5. Click **Create Web Service** — done in ~3 minutes
 
 **Prevent spin-down:** Render free tier sleeps after 15 min idle. Set up a free monitor at [uptimerobot.com](https://uptimerobot.com) to ping `https://your-app.onrender.com/api/status` every 5 minutes.
@@ -162,7 +150,15 @@ One-click deploy from GitHub:
 queue-system/
   server/
     index.js          Express + Socket.IO server (port 3210)
-    store.js          In-memory store with JSON persistence
+    config.js         Environment variables and startup checks
+    auth.js           Passwords, sessions, tracking codes
+    validate.js       Input validation
+    store.js          Queue logic
+    persistence.js    Supabase / JSON loading and saving
+    webhooks.js       Outgoing webhooks
+    tts.js            Google natural voice
+    license.js        Signed licenses (optional)
+  test/               Automated tests (npm test)
   src/
     context/          Socket.IO React context
     components/       Shared UI components
@@ -171,7 +167,7 @@ queue-system/
       Landing/        Home page with live stats
       Dashboard/      Full overview with inline controls
       Admin/          Operator panel + admin settings
-      Display/        TV/monitor screen (23 layouts)
+      Display/        TV/monitor screen (6 layouts)
       Kiosk/          Customer self-service
       Track/          Ticket position tracking
     utils/            i18n, CSV, sounds, formatters
@@ -179,14 +175,17 @@ queue-system/
 
 ## REST API
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/api/status` | Queue status, counters, categories |
-| `GET` | `/api/tickets` | All tickets |
-| `GET` | `/api/ticket/:number` | Ticket position lookup |
-| `POST` | `/api/ticket` | Create ticket `{ categoryId }` |
-| `GET` | `/api/analytics` | Full analytics data |
-| `GET` | `/api/audit` | Audit log |
+| Method | Endpoint | Who | Description |
+|--------|----------|-----|-------------|
+| `POST` | `/api/login` | anyone | Sign in `{ password }`, sets a session cookie |
+| `POST` | `/api/logout` | signed in | Sign out |
+| `GET` | `/api/status` | anyone | Health check and totals |
+| `GET` | `/api/ticket/:code` | anyone | Position lookup by tracking code |
+| `POST` | `/api/ticket` | anyone (rate limited) | Create ticket `{ categoryId }` |
+| `GET` | `/api/tickets` | operator | All tickets |
+| `GET` | `/api/analytics` | admin | Full analytics data |
+| `GET` | `/api/audit` | admin | Audit log |
+| `POST` | `/api/tts` | screen | Voice audio `{ text, lang }` |
 
 Base URL: `http://localhost:3210`
 
@@ -209,7 +208,8 @@ Base URL: `http://localhost:3210`
 **Counter Operations**
 - `counter:register` — join a counter
 - `counter:toggle` — open/close
-- `counter:update` — rename, set categories
+- `counter:leave` — operator leaves a counter
+- `counter:update` — rename, set categories (admin)
 - `counter:add` — create new counter
 - `counter:delete` — remove counter
 
@@ -223,14 +223,38 @@ Base URL: `http://localhost:3210`
 
 **Settings**
 - `settings:update` — update any setting
-- `auth:check` — validate password
-- `auth:setPasswords` — set admin/operator passwords
 
 </details>
 
 ## Configuration
 
-All settings are configurable from the Admin panel at runtime — no config files needed. Settings persist to `server/data.json` automatically.
+Appearance, voice and queue settings are in the Admin panel. Passwords and keys are environment variables, listed in [.env.example](.env.example).
+
+### Sign-ins
+
+| Role | Used by | Can do | Lasts |
+|------|---------|--------|-------|
+| admin | Managers | Everything | 12 hours |
+| operator | Reception, nurses, doctors | Call and move patients | 12 hours |
+| kiosk | Ticket kiosks | Take tickets (sees no names) | Until signed out or the kiosk password changes |
+| screen | TVs | View the queue, play voice | Until signed out or the screen password changes |
+| *(none)* | Patients | Track with their own code; take a ticket unless `KIOSK_REQUIRE_LOGIN=true` | |
+
+Each TV needs to be signed in once at `/display`.
+
+### Deploying updates
+
+Deploy outside clinic hours. The old server runs briefly next to the new one; the old one hands over without overwriting data, but changes made in those few seconds can be lost.
+
+Keep patient wifi on a different internet address from staff if you can.
+
+### Keeping a free Supabase project awake
+
+Run [server/migrations/001-keep-alive.sql](server/migrations/001-keep-alive.sql) once. The server then updates one row every 6 hours. It only works while the server itself is running.
+
+### Patient privacy
+
+Patient names are sent only to signed-in staff and screens. Use HTTPS so sign-ins and names are encrypted in transit. If staff type names and your TVs are in a public area, choose a display layout that does not show them.
 
 ## Tech Stack
 
@@ -238,7 +262,7 @@ All settings are configurable from the Admin panel at runtime — no config file
 |-------|-----------|
 | Frontend | React 19, Vite 8, Framer Motion |
 | Backend | Express 5, Socket.IO 4 |
-| Voice | Google Translate TTS + Web Speech API |
+| Voice | Google Cloud Text-to-Speech, with a basic fallback |
 | State | In-memory + JSON file persistence |
 | Routing | React Router 7 |
 | QR Codes | qrcode.react |

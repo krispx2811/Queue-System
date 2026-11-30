@@ -16,8 +16,11 @@ export function toArabicNumerals(n) {
   return String(n).replace(/\d/g, d => arabicDigits[d])
 }
 
+// Dates follow the interface language; digits stay 0-9 to match ticket numbers.
+export const locale = () => (document.documentElement.lang === 'ar' ? 'ar-u-nu-latn' : 'en-US')
+
 export function formatTime(timestamp) {
-  return new Date(timestamp).toLocaleTimeString('en-US', {
+  return new Date(timestamp).toLocaleTimeString(locale(), {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -26,7 +29,7 @@ export function formatTime(timestamp) {
 }
 
 export function formatDate(timestamp) {
-  return new Date(timestamp).toLocaleDateString('en-US', {
+  return new Date(timestamp).toLocaleDateString(locale(), {
     year: 'numeric',
     month: 'long',
     day: 'numeric',

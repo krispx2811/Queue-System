@@ -1,5 +1,19 @@
 const translations = {
   en: {
+    kioskAsk: 'What is your visit for?',
+    kioskTap: 'Touch one to get your number',
+    codeTip: 'The code is next to the square on your ticket, like AB12-CD34.',
+    noWait: 'No wait',
+    about: '~{n} min',
+    youAreNext: 'You are next',
+    trackTitle: 'Track Your Ticket',
+    enterCode: 'Code on your ticket…',
+    track: 'Track',
+    scanToTrack: 'Scan to track your position',
+    code: 'Code',
+    journey: 'Your Journey',
+    ticketHeld: 'On hold — staff will call you back',
+    goToAssigned: 'Please go to your assigned counter',
     nowServing: 'Now Serving',
     takeNumber: 'Take a Number',
     tapHere: 'Tap Here',
@@ -38,7 +52,6 @@ const translations = {
     position: 'Position in Queue',
     estWait: 'Est. Wait',
     minutes: 'min',
-    recentlyServed: 'Recently Served',
     selectCategory: 'Select Service',
     operatorName: 'Operator Name',
     joinCounter: 'Join Counter',
@@ -105,6 +118,20 @@ const translations = {
     voiceAdvanceCat: '{category} number {n}, please proceed to {stage}',
   },
   ar: {
+    kioskAsk: 'ما نوع زيارتك؟',
+    kioskTap: 'المس أحد الخيارات لتحصل على رقمك',
+    codeTip: 'الرمز موجود بجانب المربع على تذكرتك، مثل AB12-CD34.',
+    noWait: 'بدون انتظار',
+    about: 'حوالي {n} دقيقة',
+    youAreNext: 'أنت التالي',
+    trackTitle: 'تتبع تذكرتك',
+    enterCode: 'الرمز الموجود على تذكرتك…',
+    track: 'تتبع',
+    scanToTrack: 'امسح الرمز لتتبع دورك',
+    code: 'الرمز',
+    journey: 'مراحل زيارتك',
+    ticketHeld: 'في الانتظار المؤقت — سيتم نداؤك لاحقاً',
+    goToAssigned: 'يرجى التوجه إلى الشباك المخصص لك',
     nowServing: 'يتم خدمة الرقم',
     takeNumber: 'خذ رقمك',
     tapHere: 'اضغط هنا',
@@ -143,7 +170,6 @@ const translations = {
     position: 'الموقع في الطابور',
     estWait: 'وقت الانتظار المقدر',
     minutes: 'دقيقة',
-    recentlyServed: 'تمت خدمتهم مؤخراً',
     selectCategory: 'اختر الخدمة',
     operatorName: 'اسم الموظف',
     joinCounter: 'انضم للشباك',
@@ -426,6 +452,23 @@ export function translateRoom(name, lang) {
   }
 
   return result
+}
+
+// Room or stage name for the screen. Unlike translateRoom (which spells letters
+// out for the voice), "Doctor D1" becomes "الطبيب D1".
+export function roomLabel(name, lang) {
+  const terms = ROOM_TERMS[lang]
+  if (!name || !terms) return name || ''
+  let result = name
+  for (const key of Object.keys(terms).sort((a, b) => b.length - a.length)) {
+    result = result.replace(new RegExp(`\\b${key.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'gi'), terms[key])
+  }
+  return result
+}
+
+export function categoryLabel(cat, lang) {
+  if (!cat) return ''
+  return { ar: cat.nameAr, ur: cat.nameUr, fr: cat.nameFr }[lang] || cat.name
 }
 
 export function t(key, lang = 'en', params = {}) {

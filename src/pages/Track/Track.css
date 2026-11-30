@@ -1,8 +1,6 @@
 .trk {
   height: 100%;
   display: flex;
-  align-items: center;
-  justify-content: center;
   position: relative;
   overflow-y: auto;
 }
@@ -25,6 +23,7 @@
   position: relative; z-index: 1;
   text-align: center; padding: 32px 24px;
   width: 100%; max-width: 400px;
+  margin: auto; /* unlike align-items: center, this keeps the top reachable when tall */
 }
 
 .trk-title { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; }
@@ -32,18 +31,19 @@
 
 .trk-form { display: flex; gap: 8px; margin-bottom: 32px; }
 .trk-input {
-  flex: 1; padding: 12px 16px; border-radius: 12px;
+  flex: 1; min-width: 0; padding: 12px 16px; border-radius: 12px;
   background: var(--bg-raised); border: 1px solid var(--border);
   color: var(--white); font-size: 16px; font-family: var(--font-mono);
-  font-weight: 600; outline: none; transition: border-color 0.15s;
+  font-weight: 600; transition: border-color 0.15s;
   -moz-appearance: textfield;
 }
 .trk-input::-webkit-inner-spin-button { display: none; }
 .trk-input:focus { border-color: var(--blue); }
-.trk-input::placeholder { color: var(--gray-3); font-family: var(--font); font-weight: 400; }
+.trk-input::placeholder { color: var(--gray-3); font-family: var(--font); font-weight: 400; font-size: 14px; }
+.trk-en { direction: ltr; unicode-bidi: isolate; }
 .trk-submit {
   padding: 12px 20px; border-radius: 12px;
-  background: var(--blue); color: #fff; font-size: 14px; font-weight: 600;
+  background: var(--blue-solid); color: #fff; font-size: 14px; font-weight: 600;
 }
 .trk-submit:disabled { opacity: 0.4; }
 
@@ -95,18 +95,18 @@
 .trk-wait-val {
   font-family: var(--font-mono); font-weight: 700; font-size: 18px; color: var(--white);
 }
-.trk-wait-label { font-size: 10px; color: var(--gray-3); text-transform: uppercase; letter-spacing: 0.08em; }
+.trk-wait-label { font-size: 12px; color: var(--gray-3); text-transform: uppercase; letter-spacing: 0.08em; }
 .trk-wait-sep { width: 1px; height: 28px; background: var(--border); }
 
-.trk-auto { font-size: 10px; color: var(--gray-3); margin-top: 16px; }
+.trk-auto { font-size: 12px; color: var(--gray-3); margin-top: 16px; }
 
 /* Stages progress */
 .trk-stages {
   margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);
-  text-align: left;
+  text-align: start;
 }
 .trk-stages-label {
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  font-size: 12px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.1em; color: var(--gray-2); margin-bottom: 12px; text-align: center;
 }
 .trk-stages-list {
@@ -116,7 +116,7 @@
   display: flex; align-items: center; gap: 10px;
   padding: 8px 12px; border-radius: 8px;
   background: var(--bg-subtle); border: 1px solid var(--border);
-  transition: all 0.2s;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s, opacity 0.2s, box-shadow 0.2s, transform 0.2s;
 }
 .trk-stage-dot {
   width: 24px; height: 24px; border-radius: 50%;
@@ -127,18 +127,25 @@
 }
 .trk-stage-name { font-size: 13px; font-weight: 500; color: var(--gray-2); }
 .trk-stage--done .trk-stage-dot {
-  background: var(--green); border-color: var(--green); color: #fff;
+  background: var(--green-solid); border-color: var(--green); color: #fff;
 }
-.trk-stage--done .trk-stage-name { color: var(--gray-2); text-decoration: line-through; opacity: 0.6; }
+.trk-stage--done .trk-stage-name { color: var(--gray-2); text-decoration: line-through; }
 .trk-stage--current {
   background: var(--blue-dim); border-color: rgba(79,143,247,0.3);
   animation: trkPulse 2s ease-in-out infinite;
 }
 .trk-stage--current .trk-stage-dot {
-  background: var(--blue); border-color: var(--blue); color: #fff;
+  background: var(--blue-solid); border-color: var(--blue); color: #fff;
 }
 .trk-stage--current .trk-stage-name { color: var(--white); font-weight: 700; }
 @keyframes trkPulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(79,143,247,0); }
   50% { box-shadow: 0 0 0 4px rgba(79,143,247,0.1); }
 }
+
+.trk-tip { font-size: 15px; line-height: 1.7; color: var(--gray-1); }
+.trk-content { max-width: 480px; }
+.trk-title { font-size: 34px; }
+.trk-sub { font-size: 20px; }
+.trk-input { font-size: 20px; min-height: 60px; }
+.trk-submit { font-size: 18px; min-height: 60px; padding-inline: 26px; }

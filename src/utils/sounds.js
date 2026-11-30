@@ -28,7 +28,7 @@ export function primeAudio() {
       if (c.state === 'suspended') c.resume().catch(() => {})
     } catch {}
     // Also force an HTMLAudioElement to play a silent buffer so subsequent
-    // <Audio> playback (used by the ElevenLabs/Google paths) doesn't get
+    // <Audio> playback (used by the voice) doesn't get
     // blocked by the same autoplay policy.
     try {
       const a = new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA')

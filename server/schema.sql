@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS app_state (
   next_ticket_number INTEGER DEFAULT 1,
   active_branch TEXT DEFAULT 'main',
   license TEXT DEFAULT '',
-  roles JSONB DEFAULT '{"adminPassword":"","operatorPassword":"","viewerPassword":""}'::jsonb,
+  roles JSONB DEFAULT '{}'::jsonb, -- unused; passwords live in server environment variables
   settings JSONB DEFAULT '{}'::jsonb,
   data JSONB DEFAULT '{}'::jsonb,
   updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -131,3 +131,15 @@ ALTER TABLE shifts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE announcements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE branches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE webhooks ENABLE ROW LEVEL SECURITY;
+
+-- Keep-alive (see server/migrations/001-keep-alive.sql)
+CREATE TABLE IF NOT EXISTS keep_alive (
+  id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  pinged_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+INSERT INTO keep_alive (id) VALUES (1) ON CONFLICT DO NOTHING;
+ALTER TABLE keep_alive ENABLE ROW LEVEL SECURITY;
+
+-- The browser never talks to the database, so its roles get no rights at all.
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;

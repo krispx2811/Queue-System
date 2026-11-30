@@ -3,8 +3,11 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useSocket } from '../../context/SocketContext'
 import NumberDisplay from '../../components/NumberDisplay'
 import VoiceAnnouncer from '../../components/VoiceAnnouncer'
-import { padNumber, formatTicket } from '../../utils/formatters'
-import { t } from '../../utils/i18n'
+import { padNumber, locale } from '../../utils/formatters'
+import { t, categoryLabel, roomLabel } from '../../utils/i18n'
+import { ink } from '../../utils/color'
+import { DISPLAY_LAYOUTS } from '../../utils/layouts'
+import { L } from '../../utils/staffText'
 import { primeAudio } from '../../utils/sounds'
 import './Display.css'
 
@@ -64,8 +67,23 @@ function useWeather() {
   return weather
 }
 
+// The patient being called right now, for a few seconds.
+function useCalled() {
+  const { announced } = useSocket()
+  const [called, setCalled] = useState(null)
+  const first = useRef(announced) // ignore a call made before this screen opened
+  useEffect(() => {
+    if (!announced || announced === first.current) return
+    setCalled(announced)
+    const timer = setTimeout(() => setCalled(null), 10000)
+    return () => clearTimeout(timer)
+  }, [announced])
+  return called
+}
+
 export default function Display() {
   const { state } = useSocket()
+  const called = useCalled()
   const [clock, setClock] = useState(new Date())
   const [isFs, setIsFs] = useState(false)
   const [signageMode, setSignageMode] = useState(false)
@@ -74,7 +92,7 @@ export default function Display() {
   const weather = useWeather()
   const lang = state.settings.uiLang || 'en'
   const slides = state.settings.mediaSlides || []
-  const layout = state.settings.displayLayout || 'classic'
+  const layout = DISPLAY_LAYOUTS.some(l => l.id === state.settings.displayLayout) ? state.settings.displayLayout : 'classic'
 
   useEffect(() => {
     const i = setInterval(() => setClock(new Date()), 1000)
@@ -160,8 +178,8 @@ export default function Display() {
   const servedTickets = state.tickets.filter(t => t.status === 'served').sort((a, b) => b.completedAt - a.completedAt)
   const totalWaiting = waitingTickets.length
 
-  const clockStr = clock.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })
-  const dateStr = clock.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+  const clockStr = clock.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hour12: true })
+  const dateStr = clock.toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' })
 
   return (
     <div className="dsp">
@@ -169,7 +187,8 @@ export default function Display() {
       <div className="dsp-bg" />
 
       {audioLocked && (
-        <div
+        <button
+          type="button"
           onClick={() => setAudioLocked(false)}
           style={{
             position: 'fixed', inset: 0, zIndex: 9999,
@@ -183,15 +202,30 @@ export default function Display() {
           }}>
             <div style={{ fontSize: 36, marginBottom: 12 }}>🔊</div>
             <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--white)', marginBottom: 8 }}>
-              Click to enable sound
+              {L('Click to enable sound')}
             </h2>
             <p style={{ fontSize: 13, color: 'var(--gray-2)', lineHeight: 1.5 }}>
-              Browsers block audio until you interact with the page. Click anywhere
-              to start hearing chime and voice announcements.
+              {L('Browsers block audio until you interact with the page. Click anywhere to start hearing chime and voice announcements.')}
             </p>
           </div>
-        </div>
+        </button>
       )}
+
+      <AnimatePresence>
+        {called && (() => {
+          const tk = state.tickets.find(x => x.number === called.ticketNumber)
+          return (
+            <motion.div key={called.at} className="dsp-called" role="status"
+              initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ duration: 0.35 }}>
+              <bdi className="dsp-called-num">{tk?.displayNumber || padNumber(called.ticketNumber)}</bdi>
+              <span className="dsp-called-text">
+                <span className="dsp-called-go">{L('Please go to')}</span>
+                <span className="dsp-called-room">{roomLabel(called.counterName, lang)}</span>
+              </span>
+            </motion.div>
+          )
+        })()}
+      </AnimatePresence>
 
       {/* Logo */}
       {state.settings.logoUrl && (
@@ -248,9 +282,9 @@ export default function Display() {
                 const ticket = counter.currentTicket ? state.tickets.find(t => t.number === counter.currentTicket) : null
                 const cat = ticket ? state.categories.find(c => c.id === ticket.categoryId) : null
                 return (
-                  <motion.div key={counter.id} className="dsp-counter" layout>
+                  <motion.div key={counter.id} className={`dsp-counter ${called?.counterId === counter.id ? 'dsp-counter--called' : ''}`} layout>
                     <div className="dsp-counter-head">
-                      <span className="dsp-counter-name">{counter.name}</span>
+                      <span className="dsp-counter-name">{roomLabel(counter.name, lang)}</span>
                       {counter.operatorName && <span className="dsp-counter-op">{counter.operatorName}</span>}
                     </div>
                     <div className="dsp-counter-num">
@@ -268,7 +302,7 @@ export default function Display() {
                         )}
                       </AnimatePresence>
                     </div>
-                    {cat && <div className="dsp-counter-cat" style={{ color: cat.color }}>{cat.name}</div>}
+                    {cat && <div className="dsp-counter-cat" style={{ color: ink(cat.color) }}>{categoryLabel(cat, lang)}</div>}
                   </motion.div>
                 )
               })}
@@ -287,33 +321,13 @@ export default function Display() {
                   <motion.div key={ticket?.number || 0}
                     initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 1.5, opacity: 0 }}
                     transition={{ type: 'spring', stiffness: 120, damping: 16 }}>
-                    <NumberDisplay number={ticket?.number || 0} size="hero" />
+                    <NumberDisplay number={ticket?.number || 0} label={ticket?.displayNumber} size="hero" />
                   </motion.div>
                 </AnimatePresence>
-                {latest && <div className="dsp-minimal-counter">{latest.name}</div>}
+                {latest && <div className="dsp-minimal-counter">{roomLabel(latest.name, lang)}</div>}
               </div>
             )
           })()}
-
-          {/* Layout: Ticker — horizontal scroll of all serving */}
-          {layout === 'ticker' && (
-            <div className="dsp-ticker-layout">
-              <div className="dsp-ticker-label">{t('nowServing', lang)}</div>
-              <div className="dsp-ticker-row">
-                {activeCounters.map(counter => {
-                  const ticket = counter.currentTicket ? state.tickets.find(t => t.number === counter.currentTicket) : null
-                  const cat = ticket ? state.categories.find(c => c.id === ticket.categoryId) : null
-                  return (
-                    <motion.div key={counter.id} className="dsp-ticker-card" layout>
-                      <span className="dsp-ticker-cname">{counter.name}</span>
-                      <span className="dsp-ticker-num">{ticket ? (ticket.displayNumber || padNumber(ticket.number)) : '—'}</span>
-                      {cat && <span className="dsp-ticker-cat" style={{ color: cat.color }}>{cat.name}</span>}
-                    </motion.div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
 
           {/* Layout: List — full queue list */}
           {layout === 'list' && (
@@ -326,8 +340,8 @@ export default function Display() {
                   return (
                     <div key={counter.id} className="dsp-list-row dsp-list-row--serving">
                       <span className="dsp-list-num">{(ticket.displayNumber || padNumber(ticket.number))}</span>
-                      <span className="dsp-list-counter">{counter.name}</span>
-                      {cat && <span className="dsp-list-cat" style={{ color: cat.color }}>{cat.name}</span>}
+                      <span className="dsp-list-counter">{roomLabel(counter.name, lang)}</span>
+                      {cat && <span className="dsp-list-cat" style={{ color: ink(cat.color) }}>{categoryLabel(cat, lang)}</span>}
                     </div>
                   )
                 })}
@@ -340,7 +354,7 @@ export default function Display() {
                     return (
                       <div key={tk.number} className="dsp-list-row">
                         <span className="dsp-list-num">{(tk.displayNumber || padNumber(tk.number))}</span>
-                        {cat && <span className="dsp-list-cat" style={{ color: cat.color }}>{cat.name}</span>}
+                        {cat && <span className="dsp-list-cat" style={{ color: ink(cat.color) }}>{categoryLabel(cat, lang)}</span>}
                       </div>
                     )
                   })}
@@ -363,24 +377,24 @@ export default function Display() {
                     <motion.div key={mainTicket?.number || 0}
                       initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -60, opacity: 0 }}
                       transition={{ type: 'spring', stiffness: 120, damping: 18 }}>
-                      <NumberDisplay number={mainTicket?.number || 0} size="hero" />
+                      <NumberDisplay number={mainTicket?.number || 0} label={mainTicket?.displayNumber} size="hero" />
                     </motion.div>
                   </AnimatePresence>
                   <div className="dsp-spot-info">
-                    {main && <span className="dsp-spot-counter">{main.name}</span>}
-                    {mainCat && <span className="dsp-spot-cat" style={{ color: mainCat.color }}>{mainCat.name}</span>}
+                    {main && <span className="dsp-spot-counter">{roomLabel(main.name, lang)}</span>}
+                    {mainCat && <span className="dsp-spot-cat" style={{ color: ink(mainCat.color) }}>{categoryLabel(mainCat, lang)}</span>}
                   </div>
                 </div>
                 <div className="dsp-spot-side">
                   {serving.length > 1 && (
                     <div className="dsp-spot-others">
-                      <div className="dsp-spot-side-label">Also Serving</div>
+                      <div className="dsp-spot-side-label">{L('Also Serving')}</div>
                       {serving.slice(0, -1).map(c => {
                         const tk = state.tickets.find(t => t.number === c.currentTicket)
                         return tk && (
                           <div key={c.id} className="dsp-spot-other">
                             <span className="dsp-spot-other-num">{(tk.displayNumber || padNumber(tk.number))}</span>
-                            <span className="dsp-spot-other-name">{c.name}</span>
+                            <span className="dsp-spot-other-name">{roomLabel(c.name, lang)}</span>
                           </div>
                         )
                       })}
@@ -403,58 +417,14 @@ export default function Display() {
             )
           })()}
 
-          {/* Layout: Dual — split screen, serving left, upcoming right */}
-          {layout === 'dual' && (
-            <div className="dsp-dual">
-              <div className="dsp-dual-left">
-                <div className="dsp-dual-heading">{t('nowServing', lang)}</div>
-                <div className="dsp-dual-cards">
-                  {activeCounters.map(counter => {
-                    const ticket = counter.currentTicket ? state.tickets.find(t => t.number === counter.currentTicket) : null
-                    const cat = ticket ? state.categories.find(c => c.id === ticket.categoryId) : null
-                    return (
-                      <motion.div key={counter.id} className={`dsp-dual-card ${ticket ? 'dsp-dual-card--active' : ''}`} layout>
-                        <span className="dsp-dual-cname">{counter.name}</span>
-                        <AnimatePresence mode="wait">
-                          <motion.span key={ticket?.number || 'idle'} className="dsp-dual-num"
-                            initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}>
-                            {ticket ? (ticket.displayNumber || padNumber(ticket.number)) : '—'}
-                          </motion.span>
-                        </AnimatePresence>
-                        {cat && <span className="dsp-dual-cat" style={{ color: cat.color }}>{cat.name}</span>}
-                      </motion.div>
-                    )
-                  })}
-                </div>
-              </div>
-              <div className="dsp-dual-right">
-                <div className="dsp-dual-heading">{t('upcoming', lang)}</div>
-                <div className="dsp-dual-queue">
-                  {waitingTickets.map((tk, idx) => {
-                    const cat = state.categories.find(c => c.id === tk.categoryId)
-                    return (
-                      <motion.div key={tk.number} className="dsp-dual-q-row"
-                        initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: idx * 0.03 }}>
-                        <span className="dsp-dual-q-pos">{idx + 1}</span>
-                        <span className="dsp-dual-q-num">{(tk.displayNumber || padNumber(tk.number))}</span>
-                        {cat && <span className="dsp-dual-q-cat" style={{ color: cat.color }}>{cat.name}</span>}
-                      </motion.div>
-                    )
-                  })}
-                  {waitingTickets.length === 0 && <div className="dsp-dual-empty">Queue is empty</div>}
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* Layout: Board — airport/train station departure board style */}
           {layout === 'board' && (
             <div className="dsp-board">
               <div className="dsp-board-header">
-                <span className="dsp-board-col">NUMBER</span>
-                <span className="dsp-board-col">SERVICE</span>
-                <span className="dsp-board-col">COUNTER</span>
-                <span className="dsp-board-col">STATUS</span>
+                <span className="dsp-board-col">{L('NUMBER')}</span>
+                <span className="dsp-board-col">{L('SERVICE')}</span>
+                <span className="dsp-board-col">{L('COUNTER')}</span>
+                <span className="dsp-board-col">{L('STATUS')}</span>
               </div>
               <div className="dsp-board-body">
                 {activeCounters.filter(c => c.currentTicket).map(counter => {
@@ -471,9 +441,9 @@ export default function Display() {
                           </span>
                         )}
                       </span>
-                      <span className="dsp-board-cell" style={{ color: cat?.color }}>{cat?.name || '—'}</span>
-                      <span className="dsp-board-cell">{counter.name}</span>
-                      <span className="dsp-board-cell dsp-board-status--now">NOW</span>
+                      <span className="dsp-board-cell" style={{ color: ink(cat?.color) }}>{cat?.name || '—'}</span>
+                      <span className="dsp-board-cell">{roomLabel(counter.name, lang)}</span>
+                      <span className="dsp-board-cell dsp-board-status--now">{L('NOW')}</span>
                     </motion.div>
                   )
                 })}
@@ -490,92 +460,13 @@ export default function Display() {
                           </span>
                         )}
                       </span>
-                      <span className="dsp-board-cell" style={{ color: cat?.color }}>{cat?.name || '—'}</span>
+                      <span className="dsp-board-cell" style={{ color: ink(cat?.color) }}>{cat?.name || '—'}</span>
                       <span className="dsp-board-cell">—</span>
-                      <span className="dsp-board-cell dsp-board-status--wait">WAIT</span>
+                      <span className="dsp-board-cell dsp-board-status--wait">{L('WAIT')}</span>
                     </motion.div>
                   )
                 })}
               </div>
-            </div>
-          )}
-
-          {/* Layout: Cards — floating cards with depth */}
-          {layout === 'cards' && (
-            <div className="dsp-cards-layout">
-              {activeCounters.map((counter, idx) => {
-                const ticket = counter.currentTicket ? state.tickets.find(t => t.number === counter.currentTicket) : null
-                const cat = ticket ? state.categories.find(c => c.id === ticket.categoryId) : null
-                return (
-                  <motion.div key={counter.id}
-                    className={`dsp-fcard ${ticket ? 'dsp-fcard--active' : ''}`}
-                    initial={{ opacity: 0, y: 40, rotateY: -10 }}
-                    animate={{ opacity: 1, y: 0, rotateY: 0 }}
-                    transition={{ delay: idx * 0.1, type: 'spring', stiffness: 100 }}
-                    style={{ zIndex: activeCounters.length - idx }}>
-                    <div className="dsp-fcard-top">
-                      <span className="dsp-fcard-name">{counter.name}</span>
-                      {counter.operatorName && <span className="dsp-fcard-op">{counter.operatorName}</span>}
-                    </div>
-                    <div className="dsp-fcard-center">
-                      <AnimatePresence mode="wait">
-                        <motion.span key={ticket?.number || 'idle'} className="dsp-fcard-num"
-                          initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 1.5, opacity: 0 }}>
-                          {ticket ? (ticket.displayNumber || padNumber(ticket.number)) : '—'}
-                        </motion.span>
-                      </AnimatePresence>
-                    </div>
-                    {cat && (
-                      <div className="dsp-fcard-bottom">
-                        <span className="dsp-fcard-cat-bar" style={{ background: cat.color }} />
-                        <span className="dsp-fcard-cat">{cat.name}</span>
-                      </div>
-                    )}
-                  </motion.div>
-                )
-              })}
-            </div>
-          )}
-
-          {/* Layout: Stadium — matrix grid scoreboard */}
-          {layout === 'stadium' && (
-            <div className="dsp-stadium">
-              <div className="dsp-stadium-grid">
-                {Array.from({ length: Math.max(state.nextTicketNumber - 1, 12) }, (_, i) => i + 1).slice(-24).map(num => {
-                  const tk = state.tickets.find(t => t.number === num)
-                  const isServing = tk?.status === 'serving'
-                  const isServed = tk?.status === 'served'
-                  return (
-                    <div key={num} className={`dsp-stad-cell ${isServing ? 'dsp-stad-cell--now' : ''} ${isServed ? 'dsp-stad-cell--done' : ''}`}>
-                      {padNumber(num)}
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Layout: Terminal — retro green DOS style */}
-          {layout === 'terminal' && (
-            <div className="dsp-term">
-              <div className="dsp-term-line">{'>'} QUEUE MANAGEMENT SYSTEM v1.0</div>
-              <div className="dsp-term-line">{'>'} STATUS: ACTIVE | COUNTERS: {activeCounters.length}</div>
-              <div className="dsp-term-line dsp-term-sep">{'─'.repeat(50)}</div>
-              <div className="dsp-term-line dsp-term-head">{'>'} NOW SERVING:</div>
-              {activeCounters.filter(c => c.currentTicket).map(c => {
-                const tk = state.tickets.find(t => t.number === c.currentTicket)
-                return tk && (
-                  <div key={c.id} className="dsp-term-line dsp-term-serving">
-                    {'  '}[{(tk.displayNumber || padNumber(tk.number))}] → {c.name} {c.operatorName ? `(${c.operatorName})` : ''}<span className="dsp-term-cursor">█</span>
-                  </div>
-                )
-              })}
-              <div className="dsp-term-line dsp-term-sep">{'─'.repeat(50)}</div>
-              <div className="dsp-term-line dsp-term-head">{'>'} QUEUE ({waitingTickets.length} waiting):</div>
-              {waitingTickets.slice(0, 10).map(tk => (
-                <div key={tk.number} className="dsp-term-line">{'  '}{(tk.displayNumber || padNumber(tk.number))}</div>
-              ))}
-              <div className="dsp-term-line dsp-term-blink">{'>'} _</div>
             </div>
           )}
 
@@ -587,10 +478,10 @@ export default function Display() {
             return (
               <div className="dsp-news">
                 <div className="dsp-news-main">
-                  <div className="dsp-news-badge">LIVE</div>
+                  <div className="dsp-news-badge">{L('LIVE')}</div>
                   <div className="dsp-news-now">{t('nowServing', lang)}</div>
                   <div className="dsp-news-num">{mainTk ? (mainTk.displayNumber || padNumber(mainTk.number)) : '—'}</div>
-                  {main && <div className="dsp-news-counter">{main.name}</div>}
+                  {main && <div className="dsp-news-counter">{roomLabel(main.name, lang)}</div>}
                 </div>
                 <div className="dsp-news-sidebar">
                   <div className="dsp-news-side-title">{t('upcoming', lang)}</div>
@@ -599,326 +490,19 @@ export default function Display() {
                     return (
                       <div key={tk.number} className="dsp-news-side-row">
                         <span className="dsp-news-side-num">{(tk.displayNumber || padNumber(tk.number))}</span>
-                        {cat && <span style={{ color: cat.color, fontSize: 11 }}>{cat.name}</span>}
+                        {cat && <span style={{ color: ink(cat.color), fontSize: 11 }}>{categoryLabel(cat, lang)}</span>}
                       </div>
                     )
                   })}
                 </div>
                 <div className="dsp-news-stats">
-                  <span>Waiting: {totalWaiting}</span>
-                  <span>Served: {servedTickets.length}</span>
-                  <span>Counters: {activeCounters.length}</span>
+                  <span>{L('Waiting: {n}', { n: totalWaiting })}</span>
+                  <span>{L('Served: {n}', { n: servedTickets.length })}</span>
+                  <span>{L('Counters: {n}', { n: activeCounters.length })}</span>
                 </div>
               </div>
             )
           })()}
-
-          {/* Layout: Table — spreadsheet style */}
-          {layout === 'table' && (
-            <div className="dsp-tbl">
-              <div className="dsp-tbl-head">
-                <span>#</span><span>Category</span><span>Counter</span><span>Wait</span><span>Status</span>
-              </div>
-              <div className="dsp-tbl-body">
-                {activeCounters.filter(c => c.currentTicket).map(c => {
-                  const tk = state.tickets.find(t => t.number === c.currentTicket)
-                  const cat = tk ? state.categories.find(ct => ct.id === tk.categoryId) : null
-                  return tk && (
-                    <div key={c.id} className="dsp-tbl-row dsp-tbl-row--now">
-                      <span className="dsp-tbl-num">{(tk.displayNumber || padNumber(tk.number))}</span>
-                      <span style={{ color: cat?.color }}>{cat?.name}</span>
-                      <span>{c.name}</span>
-                      <span>{Math.round((Date.now() - tk.createdAt) / 60000)}m</span>
-                      <span className="dsp-tbl-status-now">SERVING</span>
-                    </div>
-                  )
-                })}
-                {waitingTickets.map(tk => {
-                  const cat = state.categories.find(c => c.id === tk.categoryId)
-                  return (
-                    <div key={tk.number} className="dsp-tbl-row">
-                      <span className="dsp-tbl-num">{(tk.displayNumber || padNumber(tk.number))}</span>
-                      <span style={{ color: cat?.color }}>{cat?.name}</span>
-                      <span>—</span>
-                      <span>{Math.round((Date.now() - tk.createdAt) / 60000)}m</span>
-                      <span className="dsp-tbl-status-wait">WAITING</span>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Layout: Orbit — rotating ring */}
-          {layout === 'orbit' && (() => {
-            const serving = activeCounters.filter(c => c.currentTicket)
-            const mainTk = serving[0] ? state.tickets.find(t => t.number === serving[0].currentTicket) : null
-            return (
-              <div className="dsp-orbit">
-                <div className="dsp-orbit-center">
-                  <div className="dsp-orbit-label">{t('nowServing', lang)}</div>
-                  <div className="dsp-orbit-num">{mainTk ? (mainTk.displayNumber || padNumber(mainTk.number)) : '—'}</div>
-                </div>
-                <div className="dsp-orbit-ring">
-                  {waitingTickets.slice(0, 8).map((tk, i) => {
-                    const angle = (i / Math.min(waitingTickets.length, 8)) * 360
-                    const cat = state.categories.find(c => c.id === tk.categoryId)
-                    return (
-                      <div key={tk.number} className="dsp-orbit-item"
-                        style={{ '--angle': `${angle}deg`, '--color': cat?.color || 'var(--gray-2)' }}>
-                        {(tk.displayNumber || padNumber(tk.number))}
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          })()}
-
-          {/* Layout: Bubble — floating circles */}
-          {layout === 'bubble' && (
-            <div className="dsp-bubble">
-              {activeCounters.filter(c => c.currentTicket).map(c => {
-                const tk = state.tickets.find(t => t.number === c.currentTicket)
-                const cat = tk ? state.categories.find(ct => ct.id === tk.categoryId) : null
-                return tk && (
-                  <motion.div key={tk.number} className="dsp-bub dsp-bub--serving"
-                    animate={{ y: [0, -8, 0] }} transition={{ repeat: Infinity, duration: 3 }}
-                    style={{ borderColor: cat?.color }}>
-                    <span className="dsp-bub-num">{(tk.displayNumber || padNumber(tk.number))}</span>
-                    <span className="dsp-bub-label">{c.name}</span>
-                  </motion.div>
-                )
-              })}
-              {waitingTickets.slice(0, 10).map((tk, i) => {
-                const cat = state.categories.find(c => c.id === tk.categoryId)
-                return (
-                  <motion.div key={tk.number} className="dsp-bub"
-                    animate={{ y: [0, -4, 0] }} transition={{ repeat: Infinity, duration: 4, delay: i * 0.3 }}>
-                    <span className="dsp-bub-num dsp-bub-num--sm">{(tk.displayNumber || padNumber(tk.number))}</span>
-                  </motion.div>
-                )
-              })}
-            </div>
-          )}
-
-          {/* Layout: Tower — vertical stack with perspective */}
-          {layout === 'tower' && (() => {
-            const serving = activeCounters.filter(c => c.currentTicket)
-            const mainTk = serving[0] ? state.tickets.find(t => t.number === serving[0].currentTicket) : null
-            return (
-              <div className="dsp-tower">
-                <div className="dsp-tower-top">
-                  <div className="dsp-tower-label">{t('nowServing', lang)}</div>
-                  <div className="dsp-tower-main">{mainTk ? (mainTk.displayNumber || padNumber(mainTk.number)) : '—'}</div>
-                </div>
-                <div className="dsp-tower-stack">
-                  {waitingTickets.slice(0, 6).map((tk, i) => {
-                    const cat = state.categories.find(c => c.id === tk.categoryId)
-                    const scale = 1 - (i * 0.08)
-                    const opacity = 1 - (i * 0.12)
-                    return (
-                      <div key={tk.number} className="dsp-tower-item"
-                        style={{ transform: `scale(${scale})`, opacity, borderLeftColor: cat?.color }}>
-                        {(tk.displayNumber || padNumber(tk.number))}
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          })()}
-
-          {/* Layout: Mosaic — masonry tiles */}
-          {layout === 'mosaic' && (
-            <div className="dsp-mosaic">
-              {activeCounters.filter(c => c.currentTicket).map(c => {
-                const tk = state.tickets.find(t => t.number === c.currentTicket)
-                const cat = tk ? state.categories.find(ct => ct.id === tk.categoryId) : null
-                return tk && (
-                  <motion.div key={tk.number} className="dsp-mos dsp-mos--now"
-                    style={{ background: cat?.color ? `${cat.color}18` : 'var(--blue-dim)', borderColor: cat?.color }}
-                    layout initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
-                    <span className="dsp-mos-num">{(tk.displayNumber || padNumber(tk.number))}</span>
-                    <span className="dsp-mos-counter">{c.name}</span>
-                    {cat && <span className="dsp-mos-cat" style={{ color: cat.color }}>{cat.name}</span>}
-                  </motion.div>
-                )
-              })}
-              {waitingTickets.slice(0, 12).map(tk => {
-                const cat = state.categories.find(c => c.id === tk.categoryId)
-                return (
-                  <div key={tk.number} className="dsp-mos" style={{ borderLeftColor: cat?.color }}>
-                    <span className="dsp-mos-num dsp-mos-num--sm">{(tk.displayNumber || padNumber(tk.number))}</span>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
-          {/* Layout: Split — top hero, bottom strip */}
-          {layout === 'split' && (() => {
-            const serving = activeCounters.filter(c => c.currentTicket)
-            const main = serving[serving.length - 1]
-            const mainTk = main ? state.tickets.find(t => t.number === main.currentTicket) : null
-            return (
-              <div className="dsp-split">
-                <div className="dsp-split-top">
-                  <NumberDisplay number={mainTk?.number || 0} size="hero" />
-                  {main && <div className="dsp-split-counter">{main.name}</div>}
-                </div>
-                <div className="dsp-split-strip">
-                  <div className="dsp-split-strip-label">{t('upcoming', lang)}</div>
-                  <div className="dsp-split-strip-row">
-                    {waitingTickets.slice(0, 10).map(tk => {
-                      const cat = state.categories.find(c => c.id === tk.categoryId)
-                      return (
-                        <span key={tk.number} className="dsp-split-chip" style={{ borderBottomColor: cat?.color }}>
-                          {(tk.displayNumber || padNumber(tk.number))}
-                        </span>
-                      )
-                    })}
-                  </div>
-                </div>
-              </div>
-            )
-          })()}
-
-          {/* Layout: Sidebar — giant number with queue sidebar */}
-          {layout === 'sidebar' && (() => {
-            const serving = activeCounters.filter(c => c.currentTicket)
-            const main = serving[serving.length - 1]
-            const mainTk = main ? state.tickets.find(t => t.number === main.currentTicket) : null
-            return (
-              <div className="dsp-sbar">
-                <div className="dsp-sbar-list">
-                  <div className="dsp-sbar-head">{t('upcoming', lang)}</div>
-                  {waitingTickets.slice(0, 15).map((tk, i) => {
-                    const cat = state.categories.find(c => c.id === tk.categoryId)
-                    return (
-                      <div key={tk.number} className="dsp-sbar-row">
-                        <span className="dsp-sbar-pos">{i + 1}</span>
-                        <span className="dsp-sbar-num">{(tk.displayNumber || padNumber(tk.number))}</span>
-                        <span className="dsp-sbar-cat" style={{ color: cat?.color }}>{cat?.name}</span>
-                      </div>
-                    )
-                  })}
-                </div>
-                <div className="dsp-sbar-main">
-                  <NumberDisplay number={mainTk?.number || 0} size="hero" />
-                  {main && <div className="dsp-sbar-counter">{main.name}</div>}
-                </div>
-              </div>
-            )
-          })()}
-
-          {/* Layout: Zen — nothing but the number */}
-          {layout === 'zen' && (() => {
-            const serving = activeCounters.filter(c => c.currentTicket)
-            const mainTk = serving[0] ? state.tickets.find(t => t.number === serving[0].currentTicket) : null
-            return (
-              <div className="dsp-zen">
-                <AnimatePresence mode="wait">
-                  <motion.div key={mainTk?.number || 0} className="dsp-zen-num"
-                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                    transition={{ duration: 0.8 }}>
-                    {mainTk ? (mainTk.displayNumber || padNumber(mainTk.number)) : ''}
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-            )
-          })()}
-
-          {/* Layout: Banner — horizontal continuous scroll */}
-          {layout === 'banner' && (
-            <div className="dsp-bnr">
-              <div className="dsp-bnr-label">{t('nowServing', lang)}</div>
-              <div className="dsp-bnr-scroll">
-                <div className="dsp-bnr-track">
-                  {activeCounters.filter(c => c.currentTicket).map(c => {
-                    const tk = state.tickets.find(t => t.number === c.currentTicket)
-                    return tk && (
-                      <span key={c.id} className="dsp-bnr-item dsp-bnr-item--now">
-                        {c.name}: <strong>{(tk.displayNumber || padNumber(tk.number))}</strong>
-                      </span>
-                    )
-                  })}
-                  {waitingTickets.slice(0, 8).map(tk => (
-                    <span key={tk.number} className="dsp-bnr-item">{(tk.displayNumber || padNumber(tk.number))}</span>
-                  ))}
-                  {activeCounters.filter(c => c.currentTicket).map(c => {
-                    const tk = state.tickets.find(t => t.number === c.currentTicket)
-                    return tk && (
-                      <span key={`d-${c.id}`} className="dsp-bnr-item dsp-bnr-item--now">
-                        {c.name}: <strong>{(tk.displayNumber || padNumber(tk.number))}</strong>
-                      </span>
-                    )
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Layout: Hospital — room style */}
-          {layout === 'hospital' && (
-            <div className="dsp-hosp">
-              {activeCounters.map(counter => {
-                const ticket = counter.currentTicket ? state.tickets.find(t => t.number === counter.currentTicket) : null
-                return (
-                  <div key={counter.id} className={`dsp-hosp-room ${ticket ? 'dsp-hosp-room--active' : ''}`}>
-                    <div className="dsp-hosp-room-name">{counter.name.replace('Counter', 'Room')}</div>
-                    <div className="dsp-hosp-room-doc">{counter.operatorName || '—'}</div>
-                    <div className="dsp-hosp-room-num">{ticket ? (ticket.displayNumber || padNumber(ticket.number)) : '—'}</div>
-                    <div className="dsp-hosp-room-status">{ticket ? 'In Session' : 'Available'}</div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
-          {/* Layout: Bank — LED dot-matrix style */}
-          {layout === 'bank' && (
-            <div className="dsp-bank">
-              {activeCounters.map(counter => {
-                const ticket = counter.currentTicket ? state.tickets.find(t => t.number === counter.currentTicket) : null
-                return (
-                  <div key={counter.id} className="dsp-bank-panel">
-                    <div className="dsp-bank-name">{counter.name}</div>
-                    <div className="dsp-bank-num">{ticket ? (ticket.displayNumber || padNumber(ticket.number)) : '---'}</div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
-          {/* Layout: Restaurant — order ready */}
-          {layout === 'restaurant' && (
-            <div className="dsp-resto">
-              <div className="dsp-resto-ready">
-                <div className="dsp-resto-title">Order Ready</div>
-                <div className="dsp-resto-nums">
-                  {activeCounters.filter(c => c.currentTicket).map(c => {
-                    const tk = state.tickets.find(t => t.number === c.currentTicket)
-                    return tk && (
-                      <motion.div key={tk.number} className="dsp-resto-num"
-                        initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-                        transition={{ type: 'spring', stiffness: 200 }}>
-                        {(tk.displayNumber || padNumber(tk.number))}
-                      </motion.div>
-                    )
-                  })}
-                </div>
-              </div>
-              <div className="dsp-resto-prep">
-                <div className="dsp-resto-prep-title">Preparing</div>
-                <div className="dsp-resto-prep-nums">
-                  {waitingTickets.slice(0, 8).map(tk => (
-                    <span key={tk.number} className="dsp-resto-prep-num">{(tk.displayNumber || padNumber(tk.number))}</span>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
 
           {/* Floor map */}
           {state.settings.floorMapEnabled && (
@@ -927,9 +511,9 @@ export default function Display() {
               <div className="dsp-floor-grid">
                 {state.counters.filter(c => c.status === 'open').map(c => (
                   <div key={c.id} className={`dsp-floor-counter ${c.currentTicket ? 'dsp-floor-counter--active' : ''}`}>
-                    <span className="dsp-floor-name">{c.name}</span>
+                    <span className="dsp-floor-name">{roomLabel(c.name, lang)}</span>
                     {c.currentTicket && (
-                      <span className="dsp-floor-num">{padNumber(c.currentTicket)}</span>
+                      <span className="dsp-floor-num">{state.tickets.find(tk => tk.number === c.currentTicket)?.displayNumber || padNumber(c.currentTicket)}</span>
                     )}
                   </div>
                 ))}
@@ -1003,7 +587,7 @@ export default function Display() {
         </div>
       )}
 
-      <button className={`dsp-fs no-print ${isFs ? 'dsp-fs--active' : ''}`} onClick={toggleFs} aria-label="Fullscreen">
+      <button className={`dsp-fs no-print ${isFs ? 'dsp-fs--active' : ''}`} onClick={toggleFs} aria-label={L('Fullscreen')}>
         {isFs ? (
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M5 2v3H2M11 2v3h3M5 14v-3H2M11 14v-3h3" /></svg>
         ) : (

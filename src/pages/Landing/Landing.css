@@ -10,7 +10,7 @@
   width: 240px;
   flex-shrink: 0;
   background: var(--bg-raised);
-  border-right: 1px solid var(--border);
+  border-inline-end: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -28,7 +28,7 @@
 .land-mark {
   width: 36px; height: 36px;
   border-radius: 10px;
-  background: var(--blue);
+  background: var(--blue-solid);
   color: #fff;
   font-family: var(--font-mono);
   font-weight: 800;
@@ -56,7 +56,7 @@
 }
 
 .land-sidenav-section {
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  font-size: 12px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.12em; color: var(--gray-3);
   padding: 14px 12px 6px;
 }
@@ -65,7 +65,7 @@
   display: flex; align-items: center; gap: 10px;
   padding: 10px 12px; border-radius: 8px;
   font-size: 13px; font-weight: 500; color: var(--gray-1);
-  transition: all 0.15s;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s, opacity 0.15s, box-shadow 0.15s, transform 0.15s;
   text-decoration: none;
 }
 .land-sidenav-item:hover { background: var(--bg-subtle); color: var(--white); }
@@ -94,14 +94,14 @@
   border: 1px solid rgba(79,143,247,0.3);
   font-size: 12px; font-weight: 600;
   margin-bottom: 10px;
-  cursor: pointer; transition: all 0.15s;
+  cursor: pointer; transition: color 0.15s, background-color 0.15s, border-color 0.15s, opacity 0.15s, box-shadow 0.15s, transform 0.15s;
 }
-.land-sidenav-lock:hover { background: var(--blue); color: #fff; border-color: var(--blue); }
+.land-sidenav-lock:hover { background: var(--blue-solid); color: #fff; border-color: var(--blue); }
 .land-sidenav-lock--unlocked {
   background: var(--green-dim); color: var(--green);
   border-color: rgba(52,211,153,0.3);
 }
-.land-sidenav-lock--unlocked:hover { background: var(--green); color: #fff; border-color: var(--green); }
+.land-sidenav-lock--unlocked:hover { background: var(--green-solid); color: #fff; border-color: var(--green); }
 
 /* Admin password modal */
 .land-pw-overlay {
@@ -129,7 +129,7 @@
   color: var(--white); font-size: 16px;
   font-family: var(--font-mono); font-weight: 600;
   text-align: center; letter-spacing: 0.2em;
-  outline: none; margin-bottom: 8px;
+  margin-bottom: 8px;
 }
 .land-pw-input:focus { border-color: var(--blue); }
 .land-pw-error {
@@ -141,7 +141,7 @@
   flex: 1; padding: 11px;
   border-radius: 10px;
   font-size: 13px; font-weight: 700;
-  cursor: pointer; transition: all 0.15s;
+  cursor: pointer; transition: color 0.15s, background-color 0.15s, border-color 0.15s, opacity 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 .land-pw-btn--cancel {
   background: var(--bg-surface); color: var(--gray-1);
@@ -149,7 +149,7 @@
 }
 .land-pw-btn--cancel:hover { color: var(--white); border-color: var(--border-light); }
 .land-pw-btn--ok {
-  background: var(--blue); color: #fff; border: none;
+  background: var(--blue-solid); color: #fff; border: none;
 }
 .land-pw-btn--ok:hover { opacity: 0.9; }
 .land-sidenav-foot-val {
@@ -173,7 +173,7 @@
 }
 .land-orb--1 {
   width: 450px; height: 450px;
-  background: var(--blue); opacity: 0.06;
+  background: var(--blue-solid); opacity: 0.06;
   top: -10%; right: -5%;
   animation: orbDrift 25s ease-in-out infinite alternate;
 }
@@ -235,7 +235,7 @@
 }
 .land-stat-label {
   display: block;
-  font-size: 10px; font-weight: 600;
+  font-size: 12px; font-weight: 600;
   text-transform: uppercase; letter-spacing: 0.1em;
   color: var(--gray-2); margin-top: 6px;
 }
@@ -257,7 +257,7 @@
   border-radius: 14px;
   background: var(--bg-raised);
   border: 1px solid var(--border);
-  transition: all 0.15s;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s, opacity 0.15s, box-shadow 0.15s, transform 0.15s;
   text-decoration: none;
   color: inherit;
 }
@@ -268,13 +268,13 @@
 }
 
 .land-quick-card--primary {
-  background: var(--blue);
+  background: var(--blue-solid);
   border-color: var(--blue);
   color: #fff;
 }
 .land-quick-card--primary:hover {
   opacity: 0.92;
-  background: var(--blue);
+  background: var(--blue-solid);
   transform: translateY(-1px);
 }
 
@@ -315,7 +315,7 @@
 }
 .land-serving-label {
   display: block;
-  font-size: 10px; font-weight: 700;
+  font-size: 12px; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.12em;
   color: var(--gray-2); margin-bottom: 12px;
 }
@@ -331,7 +331,7 @@
   flex-shrink: 0; min-width: 90px;
 }
 .land-serving-counter {
-  font-size: 9px; font-weight: 600;
+  font-size: 11px; font-weight: 600;
   text-transform: uppercase; letter-spacing: 0.1em;
   color: var(--gray-3);
 }
@@ -340,15 +340,43 @@
   font-weight: 800; font-size: 22px;
   color: var(--white);
 }
-.land-serving-cat { font-size: 10px; font-weight: 600; }
+.land-serving-cat { font-size: 12px; font-weight: 600; }
 
 /* Responsive */
 @media (max-width: 700px) {
-  .land-sidenav { width: 64px; }
-  .land-sidenav-head { padding: 14px 8px; justify-content: center; }
-  .land-sidenav-head > div:not(.land-mark) { display: none; }
-  .land-sidenav-item span:not(.land-sidenav-icon) { display: none; }
-  .land-sidenav-section { display: none; }
-  .land-sidenav-item { justify-content: center; padding: 12px; }
-  .land-sidenav-foot { display: none; }
+  .land { flex-direction: column; }
+  .land-sidenav { width: 100%; border-inline-end: 0; border-bottom: 1px solid var(--border); flex-direction: row; align-items: center; flex-wrap: wrap; }
+  .land-sidenav-head { border-bottom: 0; padding: 10px 12px; }
+  .land-sidenav-section, .land-sidenav-sub, .land-sidenav-foot-stat { display: none; }
+  .land-sidenav-list { order: 3; width: 100%; flex: none; flex-direction: row; display: flex; overflow-x: auto; padding: 0 8px 8px; }
+  .land-sidenav-list > div { display: flex; }
+  .land-sidenav-list .land-sidenav-section { display: none; }
+  .land-sidenav-list { scrollbar-width: none; }
+  .land-sidenav-list::-webkit-scrollbar { display: none; }
+  .land-sidenav-item { white-space: nowrap; flex-shrink: 0; min-height: 40px; }
+  .land-sidenav-foot { border-top: 0; padding: 10px 12px; margin-inline-start: auto; }
+  .land-sidenav-lock { min-height: 40px; white-space: nowrap; width: auto; padding-inline: 14px; }
 }
+
+/* Where do you want to go */
+.land-go { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.land-go-card {
+  display: flex; flex-direction: column; gap: 4px; padding: 20px 22px; text-align: start;
+  border-radius: 18px; background: var(--bg-raised); border: 1px solid var(--border); color: var(--white);
+  transition: border-color 0.15s;
+}
+.land-go-card:hover { border-color: var(--blue); }
+.land-go-card strong { font-size: 18px; }
+.land-go-card span { font-size: 15px; line-height: 1.45; color: var(--gray-1); }
+.land-go-card--main { grid-column: 1 / -1; background: var(--blue-solid); border-color: transparent; color: #fff; padding: 26px 24px; }
+.land-go-card--main strong { font-size: 24px; }
+.land-go-card--main span { color: #fff; }
+.land-inner { max-width: 720px; display: flex; flex-direction: column; gap: 22px; }
+.land-stat-label { font-size: 13px; }
+.land-stat-val { font-size: 30px; }
+.land-sidenav-item { font-size: 15px; }
+@media (max-width: 560px) { .land-go { grid-template-columns: 1fr; } }
+
+/* Centered when it fits, reachable from the top when it does not */
+.land-scroll { display: flex; overflow-y: auto; }
+.land-inner { margin: auto; padding-block: 32px; }

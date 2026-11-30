@@ -1,3 +1,11 @@
+// Quote every cell, and stop spreadsheets from running text that starts like a
+// formula (= + - @) — names typed into the queue end up in this file.
+export function csvCell(value) {
+  let s = String(value ?? '')
+  if (typeof value === 'string' && /^[\s]*[=+\-@\t\r]/.test(s)) s = `'${s}`
+  return `"${s.replace(/"/g, '""')}"`
+}
+
 export function ticketsToCSV(tickets, categories) {
   const catMap = Object.fromEntries(categories.map(c => [c.id, c.name]))
   const header = ['Number', 'Category', 'Priority', 'Status', 'Counter', 'Created', 'Called', 'Completed', 'Wait (s)', 'Service (s)', 'Notes']
@@ -16,11 +24,11 @@ export function ticketsToCSV(tickets, categories) {
       t.completedAt ? new Date(t.completedAt).toLocaleString() : '',
       waitTime,
       serviceTime,
-      `"${(t.notes || '').replace(/"/g, '""')}"`,
+      t.notes || '',
     ]
   })
 
-  return [header, ...rows].map(r => r.join(',')).join('\n')
+  return [header, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n')
 }
 
 export function downloadCSV(csvString, filename = 'queue-export.csv') {

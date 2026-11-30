@@ -3,15 +3,29 @@ services:
     name: queue-system
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci && npm run build
     startCommand: node server/index.js
     healthCheckPath: /api/status
     envVars:
       - key: NODE_ENV
         value: production
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: OPERATOR_PASSWORD
+        sync: false
+      - key: SCREEN_PASSWORD
+        sync: false
+      - key: KIOSK_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: TZ
+        sync: false
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_KEY
         sync: false
-      - key: SUPABASE_ANON_KEY
+      - key: GOOGLE_TTS_API_KEY
         sync: false

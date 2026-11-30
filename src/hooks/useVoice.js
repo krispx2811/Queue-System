@@ -1,10 +1,8 @@
 import { getLangCode } from '../utils/i18n'
 
 let currentAudio = null
-let aborted = false
 
 function stopAll() {
-  aborted = true
   window.speechSynthesis?.cancel()
   if (currentAudio) {
     currentAudio.pause()
@@ -14,12 +12,12 @@ function stopAll() {
   }
 }
 
-// ---- ElevenLabs TTS via server (keeps API key server-side) ----
-async function speakElevenLabs(text) {
+// ---- Google's natural voice, through the server (which holds the key) ----
+async function speakNatural(text, lang) {
   const response = await fetch('/api/tts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, lang }),
   })
 
   if (!response.ok) {
@@ -47,21 +45,9 @@ async function speakElevenLabs(text) {
   })
 }
 
-// ---- Fetch available voices from server (uses server-stored API key) ----
-export async function fetchElevenLabsVoices() {
-  try {
-    const response = await fetch('/api/tts/voices')
-    if (!response.ok) return []
-    const data = await response.json()
-    return data.voices || []
-  } catch {
-    return []
-  }
-}
-
-function speakGoogle(text, lang) {
+// ---- Basic free voice, used when the natural one is off or unavailable ----
+function speakBasic(text, lang) {
   return new Promise((resolve) => {
-    aborted = false
     try {
       const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang}&q=${encodeURIComponent(text)}`
       const audio = new Audio(url)
@@ -132,23 +118,18 @@ function speakWeb(text, lang) {
   })
 }
 
-// Speak one language, using ElevenLabs if configured, else Google → Web fallback
+// Speak one language: natural voice if available, else the basic one
 async function speakSequential(text, lang, settings = {}) {
-  aborted = false
-
-  // Try ElevenLabs first if configured
-  if (settings.ttsProvider === 'elevenlabs' && settings.elevenLabsApiKey) {
+  if (settings.voiceQuality !== 'basic' && settings.hasNaturalVoice) {
     try {
-      await speakElevenLabs(text)
+      await speakNatural(text, lang)
       await new Promise(r => setTimeout(r, 200))
       return
     } catch (e) {
-      console.warn('ElevenLabs failed, falling back to Google:', e.message)
+      console.warn('Natural voice unavailable, using the basic one:', e.message)
     }
   }
-
-  // Fallback to Google TTS → Web Speech
-  await speakGoogle(text, lang)
+  await speakBasic(text, lang)
   await new Promise(r => setTimeout(r, 200))
 }
 
@@ -158,4 +139,4 @@ export async function testSpeak(text, lang, settings = {}) {
   await speakSequential(text, lang, settings)
 }
 
-export { speakSequential, stopAll, speakElevenLabs }
+export { speakSequential, stopAll }

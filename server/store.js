@@ -1,351 +1,4 @@
-import { readFileSync, writeFileSync, existsSync } from 'fs'
-import { join, dirname } from 'path'
-import { fileURLToPath } from 'url'
-import { createClient } from '@supabase/supabase-js'
-import 'dotenv/config'
-import { CLINIC_COUNTERS, CLINIC_CATEGORIES } from './clinic-setup.js'
-
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const DATA_FILE = join(__dirname, 'data.json')
-
-// ---- Supabase client (server-side, full access) ----
-const SUPABASE_URL = process.env.SUPABASE_URL
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY
-const supabase = (SUPABASE_URL && SUPABASE_KEY)
-  ? createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } })
-  : null
-
-if (supabase) console.log('✓ Supabase client initialized')
-else console.log('⚠ Supabase not configured — falling back to JSON file storage')
-
-// ---- License Key Validation ----
-const LICENSE_SECRET = 'QueueSys2026'
-
-export function generateLicenseKey(seed) {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-  const hash = (s) => {
-    let h = 0
-    for (let i = 0; i < s.length; i++) { h = ((h << 5) - h + s.charCodeAt(i)) | 0 }
-    return Math.abs(h)
-  }
-  const segments = []
-  for (let seg = 0; seg < 4; seg++) {
-    let part = ''
-    for (let i = 0; i < 4; i++) {
-      const h = hash(`${LICENSE_SECRET}-${seed}-${seg}-${i}`)
-      part += chars[h % chars.length]
-    }
-    segments.push(part)
-  }
-  // Checksum segment
-  const body = segments.join('')
-  let check = ''
-  for (let i = 0; i < 4; i++) {
-    const h = hash(`${LICENSE_SECRET}-CHK-${body}-${i}`)
-    check += chars[h % chars.length]
-  }
-  return `QS-${segments.join('-')}-${check}`
-}
-
-export function validateLicenseKey(key) {
-  if (!key || typeof key !== 'string') return false
-  const parts = key.trim().toUpperCase().split('-')
-  if (parts.length !== 6 || parts[0] !== 'QS') return false
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-  const hash = (s) => {
-    let h = 0
-    for (let i = 0; i < s.length; i++) { h = ((h << 5) - h + s.charCodeAt(i)) | 0 }
-    return Math.abs(h)
-  }
-  // Validate checksum
-  const body = parts.slice(1, 5).join('')
-  if (body.length !== 16) return false
-  let expectedCheck = ''
-  for (let i = 0; i < 4; i++) {
-    const h = hash(`${LICENSE_SECRET}-CHK-${body}-${i}`)
-    expectedCheck += chars[h % chars.length]
-  }
-  return parts[5] === expectedCheck
-}
-
-function makeDefault() {
-  return {
-    license: 'QS-KJHG-JHGF-HGFE-GFED-STUV',
-    counters: JSON.parse(JSON.stringify(CLINIC_COUNTERS)),
-    categories: JSON.parse(JSON.stringify(CLINIC_CATEGORIES)),
-    tickets: [],
-    nextTicketNumber: 1,
-    announcements: [],
-    auditLog: [],
-    shifts: [],
-    roles: {
-      adminPassword: '2811',
-      operatorPassword: '',
-      viewerPassword: '',
-    },
-    branches: [{ id: 'main', name: 'Main Branch', nameAr: 'الفرع الرئيسي' }],
-    activeBranch: 'main',
-    webhooks: [],
-    settings: {
-      soundTheme: 'doorbell',
-      languages: ['ar', 'en'],
-      uiLang: 'en',
-      volume: 0.8,
-      theme: 'light',
-      accentColor: '#4f8ff7',
-      logoUrl: '',
-      mediaSlides: [],
-      signageInterval: 10,
-      idleTimeout: 0,
-      smartRouting: false,
-      floorMapEnabled: false,
-      ttsProvider: 'elevenlabs',
-      elevenLabsApiKey: 'sk_edd298b7eed05da619d536b6ea4d36e5157019b7dcc6cb72',
-      elevenLabsVoiceId: 'A9ATTqUUQ6GHu0coCz8t',
-      elevenLabsModel: 'eleven_multilingual_v2',
-      backgroundTheme: 'none',
-      customCSS: '',
-      displayLayout: 'classic',
-      // Per-language overrides for the spoken announcement. Empty string =
-      // fall back to the built-in template in src/utils/i18n.js. Available
-      // placeholders: {n} ticket number, {counter} counter name (translated),
-      // {category} category name (localized).
-      voiceTexts: {
-        next: { en: '', ar: '' },
-        recall: { en: '', ar: '' },
-      },
-    },
-  }
-}
-
-// ---- Mappers between camelCase (app) and snake_case (DB) ----
-// stage_id was originally a single TEXT column. To support a counter handling
-// multiple stages (e.g. OPD also doing eye drops) we now store comma-separated
-// stage IDs in the same column — no schema change required, and old single-
-// value data round-trips cleanly.
-const dbCounter = c => ({
-  id: c.id, name: c.name, operator_name: c.operatorName || '',
-  current_ticket: c.currentTicket, status: c.status, category_ids: c.categoryIds || [],
-  stage_id: (c.stageIds || []).filter(Boolean).join(',') || null,
-  last_active_at: c.lastActiveAt || 0,
-})
-const appCounter = r => ({
-  id: r.id, name: r.name, operatorName: r.operator_name,
-  currentTicket: r.current_ticket, status: r.status, categoryIds: r.category_ids || [],
-  stageIds: (r.stage_id || '').split(',').map(s => s.trim()).filter(Boolean),
-  lastActiveAt: r.last_active_at,
-})
-
-const dbCategory = c => ({
-  id: c.id, name: c.name, name_ar: c.nameAr || '', name_ur: c.nameUr || '',
-  name_fr: c.nameFr || '', color: c.color, prefix: c.prefix || '', stages: c.stages || [],
-})
-const appCategory = r => ({
-  id: r.id, name: r.name, nameAr: r.name_ar, nameUr: r.name_ur,
-  nameFr: r.name_fr, color: r.color, prefix: r.prefix, stages: r.stages || [],
-})
-
-// forcedCounterId is intentionally not written here — the column may not
-// exist in older Supabase deployments. transferToRoom still works in-memory;
-// the lock just doesn't survive a server restart, which is acceptable for
-// the rare emergency-transfer case.
-const dbTicket = t => ({
-  number: t.number, display_number: t.displayNumber, category_id: t.categoryId,
-  current_stage: t.currentStage || 0, stage_history: t.stageHistory || [],
-  status: t.status, counter_id: t.counterId, created_at: t.createdAt,
-  called_at: t.calledAt, completed_at: t.completedAt, notes: t.notes || '',
-  transfer_history: t.transferHistory || [], held_at: t.heldAt, held_by_counter_id: t.heldByCounterId,
-})
-const appTicket = r => ({
-  number: r.number, displayNumber: r.display_number, categoryId: r.category_id,
-  currentStage: r.current_stage, stageHistory: r.stage_history || [],
-  status: r.status, counterId: r.counter_id, createdAt: r.created_at,
-  calledAt: r.called_at, completedAt: r.completed_at, notes: r.notes,
-  transferHistory: r.transfer_history || [], heldAt: r.held_at, heldByCounterId: r.held_by_counter_id,
-  forcedCounterId: r.forced_counter_id || null,
-})
-
-const dbAudit = a => ({ action: a.action, actor: a.actor || '', details: a.details || '', ts: a.timestamp })
-const appAudit = r => ({ action: r.action, actor: r.actor, details: r.details, timestamp: r.ts })
-
-const dbShift = s => ({ operator_name: s.operatorName, counter_id: s.counterId, clock_in: s.clockIn, clock_out: s.clockOut })
-const appShift = r => ({ operatorName: r.operator_name, counterId: r.counter_id, clockIn: r.clock_in, clockOut: r.clock_out })
-
-const dbBranch = b => ({ id: b.id, name: b.name, name_ar: b.nameAr || '' })
-const appBranch = r => ({ id: r.id, name: r.name, nameAr: r.name_ar })
-
-const dbWebhook = w => ({ id: w.id, url: w.url, events: w.events || ['*'] })
-const appWebhook = r => ({ id: r.id, url: r.url, events: r.events || ['*'] })
-
-export async function loadStore() {
-  if (supabase) {
-    try {
-      const [appS, cats, ctrs, tks, audit, shifts, ann, brs, whs] = await Promise.all([
-        supabase.from('app_state').select('*').eq('id', 1).single(),
-        supabase.from('categories').select('*').order('position'),
-        supabase.from('counters').select('*').order('id'),
-        supabase.from('tickets').select('*').order('number'),
-        supabase.from('audit_log').select('*').order('ts', { ascending: false }).limit(500),
-        supabase.from('shifts').select('*').order('id', { ascending: false }).limit(200),
-        supabase.from('announcements').select('*').order('position'),
-        supabase.from('branches').select('*'),
-        supabase.from('webhooks').select('*'),
-      ])
-
-      const def = makeDefault()
-      const state = {
-        ...def,
-        license: appS.data?.license || def.license,
-        nextTicketNumber: appS.data?.next_ticket_number || 1,
-        activeBranch: appS.data?.active_branch || 'main',
-        roles: appS.data?.roles || def.roles,
-        settings: { ...def.settings, ...(appS.data?.settings || {}) },
-        categories: cats.data?.length ? cats.data.map(appCategory) : def.categories,
-        counters: ctrs.data?.length ? ctrs.data.map(appCounter) : def.counters,
-        tickets: tks.data?.map(appTicket) || [],
-        auditLog: audit.data?.map(appAudit) || [],
-        shifts: shifts.data?.map(appShift) || [],
-        announcements: ann.data?.map(a => a.text) || [],
-        branches: brs.data?.length ? brs.data.map(appBranch) : def.branches,
-        webhooks: whs.data?.map(appWebhook) || [],
-      }
-
-      // Seed defaults to DB on first run
-      if (!cats.data?.length) await supabase.from('categories').upsert(state.categories.map(dbCategory))
-      if (!ctrs.data?.length) await supabase.from('counters').upsert(state.counters.map(dbCounter))
-      if (!brs.data?.length) await supabase.from('branches').upsert(state.branches.map(dbBranch))
-
-      // Reconcile any counter.currentTicket that no longer points at a
-      // serving ticket assigned to that counter. Earlier code paths could
-      // leave this inconsistent (e.g. transferTicket only freed the source
-      // counter when ticket.counterId still matched), causing the same
-      // ticket to appear as both "now serving" and "waiting" on Display.
-      let fixed = 0
-      for (const c of state.counters) {
-        if (!c.currentTicket) continue
-        const t = state.tickets.find(tk => tk.number === c.currentTicket)
-        if (!t || t.status !== 'serving' || t.counterId !== c.id) {
-          c.currentTicket = null
-          fixed++
-        }
-      }
-      if (fixed > 0) console.log(`✓ Reconciled ${fixed} stale counter.currentTicket reference(s)`)
-
-      console.log(`✓ Loaded from Supabase: ${state.counters.length} counters, ${state.categories.length} categories, ${state.tickets.length} tickets, ${state.auditLog.length} audit entries`)
-      return state
-    } catch (e) {
-      console.error('Supabase load failed:', e.message)
-    }
-  }
-
-  // Fallback to JSON file
-  try {
-    if (existsSync(DATA_FILE)) {
-      const raw = readFileSync(DATA_FILE, 'utf-8')
-      return { ...makeDefault(), ...JSON.parse(raw) }
-    }
-  } catch {}
-  return makeDefault()
-}
-
-let lastSave = 0
-let savePending = false
-let lastAuditCount = 0
-let lastShiftCount = 0
-
-export async function saveStore(state, { force = false } = {}) {
-  const now = Date.now()
-  if (!force && now - lastSave < 2000) {
-    if (!savePending) {
-      savePending = true
-      setTimeout(() => { savePending = false; saveStore(state) }, 2000 - (now - lastSave))
-    }
-    return
-  }
-  lastSave = now
-
-  if (supabase) {
-    try {
-      // 1. App state (settings, license, nextTicketNumber, etc.)
-      const appStatePromise = supabase.from('app_state').upsert({
-        id: 1,
-        next_ticket_number: state.nextTicketNumber,
-        active_branch: state.activeBranch,
-        license: state.license,
-        roles: state.roles,
-        settings: state.settings,
-        updated_at: new Date().toISOString(),
-      })
-
-      // 2. Counters (sync exactly — delete removed, upsert current)
-      const counterIds = state.counters.map(c => c.id)
-      const countersPromise = (async () => {
-        if (counterIds.length > 0) {
-          await supabase.from('counters').delete().not('id', 'in', `(${counterIds.join(',')})`)
-          await supabase.from('counters').upsert(state.counters.map(dbCounter))
-        }
-      })()
-
-      // 3. Categories (sync exactly — delete removed, upsert current)
-      const categoryIds = state.categories.map(c => c.id)
-      const categoriesPromise = (async () => {
-        if (categoryIds.length > 0) {
-          const idList = categoryIds.map(id => `"${id.replace(/"/g, '""')}"`).join(',')
-          await supabase.from('categories').delete().not('id', 'in', `(${idList})`)
-          await supabase.from('categories').upsert(state.categories.map((c, i) => ({ ...dbCategory(c), position: i })))
-        }
-      })()
-
-      // 4. Tickets (upsert all — could optimize to only dirty ones later)
-      const ticketsPromise = state.tickets.length
-        ? supabase.from('tickets').upsert(state.tickets.map(dbTicket))
-        : Promise.resolve()
-
-      // 5. Audit log — append-only, only new entries
-      const auditDelta = state.auditLog.length - lastAuditCount
-      const auditPromise = auditDelta > 0
-        ? supabase.from('audit_log').insert(state.auditLog.slice(0, auditDelta).map(dbAudit))
-            .then(() => { lastAuditCount = state.auditLog.length })
-        : Promise.resolve()
-
-      // 6. Shifts — sync recent ones
-      const shiftsPromise = state.shifts.length
-        ? supabase.from('shifts').upsert(state.shifts.map(dbShift), { onConflict: 'operator_name,clock_in', ignoreDuplicates: false }).catch(() => {})
-        : Promise.resolve()
-
-      // 7. Announcements — replace all (small list)
-      const annPromise = (async () => {
-        await supabase.from('announcements').delete().neq('id', 0)
-        if (state.announcements.length) {
-          await supabase.from('announcements').insert(state.announcements.map((text, i) => ({ text, position: i })))
-        }
-      })()
-
-      // 8. Branches
-      const branchesPromise = state.branches.length
-        ? supabase.from('branches').upsert(state.branches.map(dbBranch))
-        : Promise.resolve()
-
-      // 9. Webhooks
-      const webhooksPromise = (async () => {
-        await supabase.from('webhooks').delete().neq('id', '')
-        if (state.webhooks?.length) {
-          await supabase.from('webhooks').insert(state.webhooks.map(dbWebhook))
-        }
-      })()
-
-      await Promise.all([
-        appStatePromise, countersPromise, categoriesPromise, ticketsPromise,
-        auditPromise, shiftsPromise, annPromise, branchesPromise, webhooksPromise,
-      ])
-    } catch (e) {
-      console.error('Supabase save failed:', e.message)
-    }
-  }
-
-  // Backup to JSON file
-  try { writeFileSync(DATA_FILE, JSON.stringify(state, null, 2)) } catch {}
-}
+// Queue logic. Works only on the in-memory state; persistence.js saves it.
 
 // ---- Ticket operations ----
 
@@ -396,6 +49,7 @@ function autoMoveCurrent(state, counter) {
       stage: currentIdx,
       stageName: stages[currentIdx].name,
       counterId: counter.id,
+      calledAt: prev.calledAt,
       completedAt: Date.now(),
     })
   }
@@ -529,18 +183,28 @@ export function transferTicket(state, ticketNumber, toCategoryId, toCounterId = 
     if (c.currentTicket === ticketNumber) c.currentTicket = null
   }
 
-  if (toCategoryId) ticket.categoryId = toCategoryId
+  if (toCategoryId && toCategoryId !== ticket.categoryId) {
+    const cat = state.categories.find(c => c.id === toCategoryId)
+    if (cat) {
+      ticket.categoryId = toCategoryId
+      // Keep the stage inside the new workflow, or no counter would ever match it.
+      ticket.currentStage = Math.max(0, Math.min(ticket.currentStage || 0, cat.stages.length - 1))
+    }
+  }
   ticket.status = 'waiting'
   ticket.counterId = null
+  ticket.calledAt = null
+  ticket.forcedCounterId = null
 
-  if (toCounterId) {
-    const dest = state.counters.find(c => c.id === toCounterId)
-    if (dest) {
-      ticket.status = 'serving'
-      ticket.counterId = toCounterId
-      ticket.calledAt = Date.now()
-      dest.currentTicket = ticketNumber
-    }
+  const dest = toCounterId ? state.counters.find(c => c.id === toCounterId) : null
+  if (dest && dest.currentTicket) {
+    // Busy: wait for that counter instead of pushing out its current patient.
+    ticket.forcedCounterId = dest.id
+  } else if (dest) {
+    ticket.status = 'serving'
+    ticket.counterId = dest.id
+    ticket.calledAt = Date.now()
+    dest.currentTicket = ticketNumber
   }
 
   return ticket
@@ -548,7 +212,7 @@ export function transferTicket(state, ticketNumber, toCategoryId, toCounterId = 
 
 // Transfer a patient to a specific room/counter (same stage, different counter)
 // Sets forcedCounterId so only that counter can pick them up.
-export function transferToRoom(state, ticketNumber, toCounterId, fromCounterId) {
+export function transferToRoom(state, ticketNumber, toCounterId) {
   const ticket = state.tickets.find(t => t.number === ticketNumber)
   if (!ticket) return null
 
@@ -630,24 +294,87 @@ export function unholdTicket(state, ticketNumber, counterId) {
   return ticket
 }
 
+// Remove a counter without losing anyone: its current patient goes back to
+// waiting, and patients reserved for it become available to other counters.
+export function deleteCounter(state, counterId) {
+  const counter = state.counters.find(c => c.id === counterId)
+  if (!counter || state.counters.length <= 1) return null
+  for (const t of state.tickets) {
+    if (t.status === 'serving' && t.counterId === counterId) {
+      t.status = 'waiting'
+      t.counterId = null
+      t.calledAt = null
+    }
+    if (t.forcedCounterId === counterId) t.forcedCounterId = null
+  }
+  state.counters = state.counters.filter(c => c.id !== counterId)
+  return counter
+}
+
 export function addNote(state, ticketNumber, note) {
   const ticket = state.tickets.find(t => t.number === ticketNumber)
   if (ticket) ticket.notes = note
   return ticket
 }
 
-export async function resetQueue(state) {
+const BUCKET_LABELS = ['<1m', '1-2m', '2-5m', '5-10m', '10-15m', '15m+']
+const BUCKET_LIMITS = [1, 2, 5, 10, 15, Infinity]
+
+export function dayKey(ms) {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+// Per-day totals for a list of tickets. Counts only — no patient data.
+function summarize(tickets) {
+  const days = {}
+  for (const t of tickets) {
+    const d = days[dayKey(t.createdAt)] ??= { issued: 0, served: 0, waits: BUCKET_LIMITS.map(() => 0) }
+    d.issued++
+    if (t.status !== 'served') continue
+    d.served++
+    if (t.calledAt) {
+      const min = (t.calledAt - t.createdAt) / 60000
+      d.waits[BUCKET_LIMITS.findIndex(limit => min < limit)]++
+    }
+  }
+  return days
+}
+
+function mergeDays(a, b) {
+  const out = { ...a }
+  for (const [day, d] of Object.entries(b)) {
+    const o = out[day]
+    out[day] = o
+      ? { issued: o.issued + d.issued, served: o.served + d.served, waits: d.waits.map((n, i) => n + (o.waits?.[i] || 0)) }
+      : d
+  }
+  return out
+}
+
+// History from earlier resets plus whatever is in the queue now.
+const allDays = state => mergeDays(state.history, summarize(state.tickets))
+
+const HISTORY_DAYS = 400
+
+// Clears the queue but keeps daily totals so weekly/monthly charts still work.
+export function resetQueue(state) {
+  const merged = allDays(state)
+  state.history = Object.fromEntries(Object.keys(merged).sort().slice(-HISTORY_DAYS).map(k => [k, merged[k]]))
   state.tickets = []
   state.nextTicketNumber = 1
   state.counters.forEach(c => { c.currentTicket = null })
-  // Also wipe tickets table in Supabase (otherwise old rows linger)
-  if (supabase) {
-    try {
-      await supabase.from('tickets').delete().neq('number', 0)
-    } catch (e) {
-      console.error('Failed to clear tickets in Supabase:', e.message)
-    }
-  }
+}
+
+// The daily reset is due once per day after resetHour. Tracking the day means
+// a server that was asleep at that time still resets when it wakes, and a
+// restart does not reset twice.
+export function dailyResetDue(state, now = new Date(), resetHour = 1) {
+  const today = dayKey(now.getTime())
+  if (state.lastResetDay === today || now.getHours() < resetHour) return false
+  const firstRun = !state.lastResetDay
+  state.lastResetDay = today
+  return !firstRun
 }
 
 export function getAnalytics(state) {
@@ -699,54 +426,82 @@ export function getAnalytics(state) {
   }
 }
 
-export function getTicketPosition(state, ticketNumber) {
-  const ticket = state.tickets.find(t => t.number === ticketNumber)
-  if (!ticket) return null
+// ---- Queue position and wait estimate ----
+// Patients wait for a *stage* (Reception, OPD, ...), whatever their visit type,
+// because that is how Call Next picks them. Categories without stages are their
+// own line. The kiosk, the ticket and the tracking page all use these.
+const DEFAULT_SERVICE_MS = 2 * 60_000
 
-  if (ticket.status !== 'waiting') {
-    return { ticket, position: 0, estimatedWait: 0 }
+function lineOf(state, categoryId, stageIndex = 0) {
+  const stage = state.categories.find(c => c.id === categoryId)?.stages[stageIndex]
+  return stage ? `stage:${stage.id}` : `category:${categoryId}`
+}
+
+function inLine(state, line, forcedCounterId = null) {
+  return state.tickets.filter(t => t.status === 'waiting' &&
+    lineOf(state, t.categoryId, t.currentStage || 0) === line &&
+    (t.forcedCounterId || null) === forcedCounterId)
+}
+
+// Average of recent visits to this line, ignoring accidental clicks and
+// patients left open for a very long time.
+function averageService(state, line) {
+  const times = []
+  const add = (from, to) => { const ms = to - from; if (from && ms >= 15_000 && ms <= 45 * 60_000) times.push([to, ms]) }
+  for (const t of state.tickets) {
+    for (const h of t.stageHistory || []) if (lineOf(state, t.categoryId, h.stage) === line) add(h.calledAt, h.completedAt)
+    const lastStageLogged = t.stageHistory?.at(-1)?.completedAt === t.completedAt
+    if (t.status === 'served' && !lastStageLogged && lineOf(state, t.categoryId, t.currentStage || 0) === line) add(t.calledAt, t.completedAt)
   }
+  const recent = times.sort((a, b) => b[0] - a[0]).slice(0, 20)
+  if (recent.length < 3) return DEFAULT_SERVICE_MS
+  return recent.reduce((sum, [, ms]) => sum + ms, 0) / recent.length
+}
 
-  const ahead = state.tickets.filter(
-    t => t.status === 'waiting' &&
-      t.categoryId === ticket.categoryId &&
-      t.number < ticket.number
-  ).length
+function estimateMinutes(state, line, ahead, forcedCounterId = null) {
+  if (!ahead) return 0
+  const stageId = line.startsWith('stage:') ? line.slice(6) : null
+  const counters = forcedCounterId ? 1 : state.counters.filter(c => c.status === 'open' && (
+    stageId ? !c.stageIds.length || c.stageIds.includes(stageId)
+      : !c.categoryIds.length || c.categoryIds.includes(line.slice(9)))).length
+  return Math.max(1, Math.round(ahead * averageService(state, line) / Math.max(1, counters) / 60_000))
+}
 
-  return { ticket, position: ahead + 1, estimatedWait: (ahead + 1) * 2 }
+export function getTicketPosition(state, ticket) {
+  if (ticket.status !== 'waiting') return { position: 0, estimatedWait: 0 }
+  const forced = ticket.forcedCounterId || null
+  const line = lineOf(state, ticket.categoryId, ticket.currentStage || 0)
+  const ahead = inLine(state, line, forced).filter(t => t.number < ticket.number).length
+  return { position: ahead + 1, estimatedWait: estimateMinutes(state, line, ahead, forced) }
 }
 
 export function getAdvancedAnalytics(state) {
   const now = Date.now()
   const allServed = state.tickets.filter(t => t.status === 'served' && t.calledAt && t.completedAt)
 
-  // Weekly trends (last 7 days)
+  const days = allDays(state)
   const weeklyTrends = []
   for (let d = 6; d >= 0; d--) {
-    const dayStart = new Date(now)
-    dayStart.setDate(dayStart.getDate() - d)
-    dayStart.setHours(0, 0, 0, 0)
-    const dayEnd = new Date(dayStart)
-    dayEnd.setDate(dayEnd.getDate() + 1)
-    const dayTickets = state.tickets.filter(t => t.createdAt >= dayStart.getTime() && t.createdAt < dayEnd.getTime())
-    const dayServed = dayTickets.filter(t => t.status === 'served')
+    const day = new Date(now)
+    day.setDate(day.getDate() - d)
+    const totals = days[dayKey(day.getTime())]
     weeklyTrends.push({
-      date: dayStart.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
-      dayName: dayStart.toLocaleDateString('en-US', { weekday: 'short' }),
-      issued: dayTickets.length,
-      served: dayServed.length,
+      date: day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
+      dayName: day.toLocaleDateString('en-US', { weekday: 'short' }),
+      issued: totals?.issued || 0,
+      served: totals?.served || 0,
     })
   }
 
-  // Busiest day of week (all-time)
+  // Busiest day of week (all recorded days)
   const dayOfWeekCounts = Array(7).fill(0)
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-  state.tickets.forEach(t => {
-    dayOfWeekCounts[new Date(t.createdAt).getDay()]++
-  })
+  for (const [key, totals] of Object.entries(days)) {
+    dayOfWeekCounts[new Date(`${key}T12:00:00`).getDay()] += totals.issued
+  }
 
   // Operator performance
-  const operatorStats = {}
+  const operatorStats = Object.create(null)
   state.counters.forEach(c => {
     if (!c.operatorName) return
     const opTickets = allServed.filter(t => t.counterId === c.id)
@@ -815,6 +570,7 @@ export function advanceTicket(state, counterId, targetStageId = null) {
       stage: currentStageIdx,
       stageName: stages[currentStageIdx].name,
       counterId,
+      calledAt: ticket.calledAt,
       completedAt: Date.now(),
     })
   }
@@ -864,18 +620,13 @@ export function checkIdleCounters(state, timeoutMs) {
   return closed
 }
 
-// Get estimated wait per category
+// What a new patient in each category would face right now.
 export function getCategoryWaitTimes(state) {
-  const result = {}
-  for (const cat of state.categories) {
-    const waiting = state.tickets.filter(t => t.status === 'waiting' && t.categoryId === cat.id).length
-    const served = state.tickets.filter(t => t.status === 'served' && t.categoryId === cat.id && t.calledAt && t.completedAt)
-    const avgService = served.length > 0
-      ? served.reduce((sum, t) => sum + (t.completedAt - t.calledAt), 0) / served.length / 1000
-      : 120
-    result[cat.id] = { waiting, avgServiceSec: Math.round(avgService), estWaitMin: Math.max(1, Math.round((waiting * avgService) / 60)) }
-  }
-  return result
+  return Object.fromEntries(state.categories.map(cat => {
+    const line = lineOf(state, cat.id)
+    const waiting = inLine(state, line).length
+    return [cat.id, { waiting, estWaitMin: estimateMinutes(state, line, waiting) }]
+  }))
 }
 
 // ---- Audit Log ----
@@ -883,6 +634,8 @@ export function addAudit(state, action, actor, details = '') {
   const entry = { action, actor, details, timestamp: Date.now() }
   state.auditLog.unshift(entry)
   if (state.auditLog.length > 500) state.auditLog.length = 500
+  state.outbox.audit.push(entry)
+  if (state.outbox.audit.length > 5000) state.outbox.audit.shift() // database unreachable for a long time
   return entry
 }
 
@@ -890,45 +643,36 @@ export function addAudit(state, action, actor, details = '') {
 export function clockIn(state, operatorName, counterId) {
   const shift = { operatorName, counterId, clockIn: Date.now(), clockOut: null }
   state.shifts.push(shift)
+  if (state.shifts.length > 500) state.shifts.shift()
+  state.outbox.shifts.add(shift)
   return shift
 }
 
 export function clockOut(state, operatorName) {
   const shift = [...state.shifts].reverse().find(s => s.operatorName === operatorName && !s.clockOut)
-  if (shift) shift.clockOut = Date.now()
+  if (shift) {
+    shift.clockOut = Date.now()
+    state.outbox.shifts.add(shift)
+  }
   return shift
 }
 
 // ---- Monthly Analytics ----
 export function getMonthlyAnalytics(state) {
   const now = Date.now()
+  const days = allDays(state)
   const monthlyTrends = []
+  const buckets = BUCKET_LIMITS.map(() => 0)
   for (let d = 29; d >= 0; d--) {
-    const dayStart = new Date(now)
-    dayStart.setDate(dayStart.getDate() - d)
-    dayStart.setHours(0, 0, 0, 0)
-    const dayEnd = new Date(dayStart)
-    dayEnd.setDate(dayEnd.getDate() + 1)
-    const dayTickets = state.tickets.filter(t => t.createdAt >= dayStart.getTime() && t.createdAt < dayEnd.getTime())
+    const day = new Date(now)
+    day.setDate(day.getDate() - d)
+    const totals = days[dayKey(day.getTime())]
     monthlyTrends.push({
-      date: dayStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-      served: dayTickets.filter(t => t.status === 'served').length,
-      issued: dayTickets.length,
+      date: day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      served: totals?.served || 0,
+      issued: totals?.issued || 0,
     })
+    totals?.waits?.forEach((n, i) => { buckets[i] += n })
   }
-
-  // Wait time histogram (buckets: 0-1m, 1-2m, 2-5m, 5-10m, 10-15m, 15m+)
-  const buckets = [0, 0, 0, 0, 0, 0]
-  const bucketLabels = ['<1m', '1-2m', '2-5m', '5-10m', '10-15m', '15m+']
-  state.tickets.filter(t => t.status === 'served' && t.calledAt).forEach(t => {
-    const waitMin = (t.calledAt - t.createdAt) / 60000
-    if (waitMin < 1) buckets[0]++
-    else if (waitMin < 2) buckets[1]++
-    else if (waitMin < 5) buckets[2]++
-    else if (waitMin < 10) buckets[3]++
-    else if (waitMin < 15) buckets[4]++
-    else buckets[5]++
-  })
-
-  return { monthlyTrends, waitHistogram: { buckets, labels: bucketLabels } }
+  return { monthlyTrends, waitHistogram: { buckets, labels: BUCKET_LABELS } }
 }

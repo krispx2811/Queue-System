@@ -17,9 +17,14 @@
   --amber-dim: rgba(251, 191, 36, 0.12);
 
   --white: #eeeef0;
-  --gray-1: #a0a0ab;
-  --gray-2: #6b6b76;
-  --gray-3: #3c3c44;
+  --gray-1: #b8b8c2;
+  --gray-2: #9a9aa6;
+  --gray-3: #8b8b96;
+
+  /* Behind white text */
+  --blue-solid: #2f6fd6;
+  --green-solid: #047857;
+  --red-solid: #c81e1e;
 
   --font: 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
@@ -42,9 +47,13 @@
   --amber-dim: rgba(251, 191, 36, 0.1);
 
   --white: #111118;
-  --gray-1: #52525b;
-  --gray-2: #71717a;
-  --gray-3: #a1a1aa;
+  --gray-1: #46464e;
+  --gray-2: #5b5b64;
+  --gray-3: #65656e;
+
+  --green: #046c4e;
+  --amber: #8f4a08;
+  --red: #b91c1c;
 }
 
 *, *::before, *::after {
@@ -65,7 +74,14 @@ body {
   -webkit-font-smoothing: antialiased;
   line-height: 1.5;
   overflow: hidden;
+  touch-action: manipulation;
 }
+
+[data-theme="dark"] { color-scheme: dark; }
+[data-theme="light"] { color-scheme: light; }
+
+/* Keyboard users can always see where they are */
+:focus-visible { outline: 2px solid var(--blue) !important; outline-offset: 2px; }
 
 a { text-decoration: none; color: inherit; }
 button {
@@ -77,18 +93,47 @@ button {
   font-size: inherit;
 }
 
-::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar { width: 4px; height: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--gray-3); border-radius: 99px; }
 
 .ar {
   font-family: var(--font-ar);
   direction: rtl;
+  unicode-bidi: isolate;
+  letter-spacing: 0 !important; /* spacing breaks joined Arabic letters */
+}
+
+/* Right-to-left interface */
+[dir="rtl"] {
+  --font: 'Noto Kufi Arabic', 'Inter', system-ui, sans-serif;
+}
+[dir="rtl"] body * { letter-spacing: 0 !important; }
+/* Numbers such as N-001 keep their own direction */
+[dir="rtl"] kbd, [dir="rtl"] .adm-wait-num, [dir="rtl"] .adm-held-num, [dir="rtl"] .adm-stat-num,
+[dir="rtl"] .dash-counter-num, [dir="rtl"] .dash-queue-num, [dir="rtl"] .land-serving-num,
+[dir="rtl"] .trk-wait-val, [dir="rtl"] code {
+  unicode-bidi: isolate;
+}
+[dir="rtl"] .adm-ana-chart { direction: ltr; }
+[dir="rtl"] .trk-wait-val, [dir="rtl"] .dash-clock, [dir="rtl"] .dsp-clock-time { font-family: var(--font); }
+/* The TV layouts are positioned by hand, so only the plain grids are mirrored. */
+[dir="rtl"] .dsp { direction: ltr; }
+[dir="rtl"] .dsp-grid, [dir="rtl"] .dsp-bottom, [dir="rtl"] .dsp-called { direction: rtl; }
+[dir="rtl"] .adm-sidenav-back svg, [dir="rtl"] .dash-back svg { transform: scaleX(-1); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  /* Scrolling text would be frozen off screen, so show it still instead. */
+  .dsp-banner-track { animation: none !important; transform: none !important; padding-inline: 24px; }
 }
 
 /* ===== Animated Backgrounds ===== */
-[data-bg="particles"] .dsp-bg::before,
-[data-bg="particles"] .ksk-bg::before {
+[data-bg="particles"] .dsp-bg::before {
   content: '';
   position: absolute; inset: 0;
   background-image:
@@ -109,8 +154,7 @@ button {
   to { transform: translateY(-300px); }
 }
 
-[data-bg="waves"] .dsp-bg::before,
-[data-bg="waves"] .ksk-bg::before {
+[data-bg="waves"] .dsp-bg::before {
   content: '';
   position: absolute; bottom: 0; left: -50%; right: -50%; height: 200px;
   background:
@@ -119,8 +163,7 @@ button {
   animation: waveBob 8s ease-in-out infinite;
   transform-origin: bottom;
 }
-[data-bg="waves"] .dsp-bg::after,
-[data-bg="waves"] .ksk-bg::after {
+[data-bg="waves"] .dsp-bg::after {
   content: '';
   position: absolute; bottom: 0; left: -50%; right: -50%; height: 160px;
   background:
@@ -134,8 +177,7 @@ button {
   50% { transform: scaleY(1.15) translateX(30px); }
 }
 
-[data-bg="gradient"] .dsp-bg,
-[data-bg="gradient"] .ksk-bg {
+[data-bg="gradient"] .dsp-bg {
   background:
     linear-gradient(135deg, rgba(79,143,247,0.08) 0%, transparent 50%),
     linear-gradient(225deg, rgba(52,211,153,0.06) 0%, transparent 50%),
@@ -152,8 +194,7 @@ button {
   100% { background-position: 0% 0%; }
 }
 
-[data-bg="aurora"] .dsp-bg::before,
-[data-bg="aurora"] .ksk-bg::before {
+[data-bg="aurora"] .dsp-bg::before {
   content: '';
   position: absolute; inset: 0;
   background:
