@@ -183,7 +183,7 @@ describe('sessions', () => {
     const screen = await login('screen')
     assert.equal(read(screen).exp, 0)
     const hours = (read(await login('admin')).exp - Date.now()) / 3600_000
-    assert.ok(hours > 11 && hours <= 12)
+    assert.ok(hours > 11 && hours < 12.01) // allow for clock rounding
     const renewed = await post('/api/session/renew', {}, { cookie: screen })
     assert.match(renewed.headers.get('set-cookie'), /Max-Age=34560000/)
     assert.equal((await post('/api/session/renew', {}, { cookie: await login('operator') })).headers.get('set-cookie'), null)
